@@ -180,7 +180,7 @@
       want.forEach(w => { if (it.slug === w) v += 5; else if (s.includes(w)) v += 3; else if (k.includes(w)) v += 1; }); return v; };
     return L.map(it => [it, sc(it)]).filter(x => x[1] > 0).sort((a, b) => b[1] - a[1]).slice(0, n).map(x => x[0]);
   }
-  const pick3d = it => `<button type="button" class="iconPick pic3d" data-slug="${esc2(it.dir + '/' + it.slug)}" data-name="${esc2(it.name)}" title="${esc2(it.name)} (3D picture, ${esc2(it.src)})"><img src="/assets/${esc2(it.dir)}/${esc2(it.slug)}.png" alt="" width="36" height="36" loading="lazy"><span>${esc2(it.name)}</span></button>`;
+  const pick3d = it => `<button type="button" class="iconPick pic3d" data-slug="${esc2(it.dir + '/' + it.slug)}" data-name="${esc2(it.name)}" title="${esc2(it.name)} (3D picture, ${esc2(it.src)})"><img src="${(window.AIVB_HERE || '/')}assets/${esc2(it.dir)}/${esc2(it.slug)}.png" alt="" width="36" height="36" loading="lazy"><span>${esc2(it.name)}</span></button>`;
   const b64of = async url => { const blob = await (await fetch(url)).blob(); return await new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1]); r.onerror = rej; r.readAsDataURL(blob); }); };
   async function replacePicture(slug, label) {
     await run(`Icon replaced by the 3D picture “${label}”.`, async context => {

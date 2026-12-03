@@ -34,6 +34,47 @@
           </GetStarted>
           <FunctionFile resid="Taskpane.Url"/>
           <ExtensionPoint xsi:type="PrimaryCommandSurface">
+            <OfficeTab id="TabHome">
+              <Group id="AISLSD.HomeGroup">
+                <Label resid="Group.AISLSD.Label"/>
+                <Icon>
+                  <bt:Image size="16" resid="Icon.sleditor.16"/>
+                  <bt:Image size="32" resid="Icon.sleditor.32"/>
+                  <bt:Image size="80" resid="Icon.sleditor.80"/>
+                </Icon>
+                <Control xsi:type="Button" id="AIVB10.HomeOpen">
+                  <Label resid="SLEDHome.Label"/>
+                  <Supertip>
+                    <Title resid="SLEDHome.Label"/>
+                    <Description resid="SLEDHome.Tip"/>
+                  </Supertip>
+                  <Icon>
+                    <bt:Image size="16" resid="Icon.sleditor.16"/>
+                    <bt:Image size="32" resid="Icon.sleditor.32"/>
+                    <bt:Image size="80" resid="Icon.sleditor.80"/>
+                  </Icon>
+                  <Action xsi:type="ShowTaskpane">
+                    <TaskpaneId>AIVisualBuilderV10Pane</TaskpaneId>
+                    <SourceLocation resid="Taskpane.Url"/>
+                  </Action>
+                </Control>
+                <Control xsi:type="Button" id="AIVB10.HomeSlides">
+                  <Label resid="SLEDOpenDesign.Label"/>
+                  <Supertip>
+                    <Title resid="SLEDOpenDesign.Label"/>
+                    <Description resid="SLEDOpenDesign.Tip"/>
+                  </Supertip>
+                  <Icon>
+                    <bt:Image size="16" resid="Icon.sldesign.16"/>
+                    <bt:Image size="32" resid="Icon.sldesign.32"/>
+                    <bt:Image size="80" resid="Icon.sldesign.80"/>
+                  </Icon>
+                  <Action xsi:type="ExecuteFunction">
+                    <FunctionName>sledOpenDesign</FunctionName>
+                  </Action>
+                </Control>
+              </Group>
+            </OfficeTab>
             <CustomTab id="AISLSD.Tab">
               <Group id="SLSD.Design">
                 <Label resid="SLSDDesign.Label"/>
@@ -303,47 +344,6 @@
               </Group>
               <Label resid="Tab.Label"/>
             </CustomTab>
-            <OfficeTab id="TabHome">
-              <Group id="AISLSD.HomeGroup">
-                <Label resid="Group.AISLSD.Label"/>
-                <Icon>
-                  <bt:Image size="16" resid="Icon.sleditor.16"/>
-                  <bt:Image size="32" resid="Icon.sleditor.32"/>
-                  <bt:Image size="80" resid="Icon.sleditor.80"/>
-                </Icon>
-                <Control xsi:type="Button" id="AIVB10.HomeOpen">
-                  <Label resid="SLEDHome.Label"/>
-                  <Supertip>
-                    <Title resid="SLEDHome.Label"/>
-                    <Description resid="SLEDHome.Tip"/>
-                  </Supertip>
-                  <Icon>
-                    <bt:Image size="16" resid="Icon.sleditor.16"/>
-                    <bt:Image size="32" resid="Icon.sleditor.32"/>
-                    <bt:Image size="80" resid="Icon.sleditor.80"/>
-                  </Icon>
-                  <Action xsi:type="ShowTaskpane">
-                    <TaskpaneId>AIVisualBuilderV10Pane</TaskpaneId>
-                    <SourceLocation resid="Taskpane.Url"/>
-                  </Action>
-                </Control>
-                <Control xsi:type="Button" id="AIVB10.HomeSlides">
-                  <Label resid="SLEDOpenDesign.Label"/>
-                  <Supertip>
-                    <Title resid="SLEDOpenDesign.Label"/>
-                    <Description resid="SLEDOpenDesign.Tip"/>
-                  </Supertip>
-                  <Icon>
-                    <bt:Image size="16" resid="Icon.sldesign.16"/>
-                    <bt:Image size="32" resid="Icon.sldesign.32"/>
-                    <bt:Image size="80" resid="Icon.sldesign.80"/>
-                  </Icon>
-                  <Action xsi:type="ExecuteFunction">
-                    <FunctionName>sledOpenDesign</FunctionName>
-                  </Action>
-                </Control>
-              </Group>
-            </OfficeTab>
           </ExtensionPoint>
         </DesktopFormFactor>
       </Host>

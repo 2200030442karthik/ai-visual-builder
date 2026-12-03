@@ -176,7 +176,7 @@ const appSay = (msg, err) => { setStatus0(msg, err); if (typeof galPublish === '
       if (!r.ok || !(await r.json()).admin) return;
       const b = document.createElement('button');
       b.type = 'button'; b.id = 'appAdmin'; b.className = 'applarge'; b.textContent = 'Manage team access';
-      b.addEventListener('click', () => { const u = location.origin + '/admin.html';
+      b.addEventListener('click', () => { const u = (window.AIVB_SERVICE || location.origin) + '/admin.html';   // 10.31: always this PC's service
         try { if (window.Office && Office.context && Office.context.ui && Office.context.ui.openBrowserWindow) { Office.context.ui.openBrowserWindow(u); return; } } catch (e) { /* the window below */ }
         window.open(u, '_blank'); });
       af.appendChild(b);
@@ -441,7 +441,7 @@ function galPublish(note, err) {
 }
 async function appLarge() {
   if (!APP.list.length) return;
-  const url = location.origin + '/gallery-dialog.html?k=' + galKey();
+  const url = (window.AIVB_HERE || location.origin + '/') + 'gallery-dialog.html?k=' + galKey();   // 10.31: beside the panel (web or this PC)
   GAL.open = true; galPublish('');
   await new Promise(r => setTimeout(r, 150));          // the designs are on the host before the dialog asks for them
   const ui = typeof Office !== 'undefined' && Office.context && Office.context.ui;

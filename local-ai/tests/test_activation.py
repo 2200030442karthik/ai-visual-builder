@@ -134,7 +134,7 @@ def server(tmp, bp, rows):
         check('server: status answers before activation', code == 200 and st['activation']['required'] and not st['activation']['ok'])
         check('server: an old plain-text key is removed', not os.path.exists(os.path.join(dd, 'napkin.json')))
         code, body = req('/v10.html?open=slides', api=False)
-        check('server: panel page served with the activation gate', code == 200 and b'/gate.js' in body)
+        check('server: panel page served with the activation gate', code == 200 and b'src="gate.js"' in body)
         check('server: gate script and SL Smart Design function scripts served', all(req(p, api=False)[0] == 200 for p in ('/gate.js', '/slsd.js', '/bridge.js', '/app.js')))
         check('server: activation page served', b'Activate AI SL Smart Design' in req('/activate.html', api=False)[1])
         check('server: ribbon icons served', req('/assets/icon-32.png', api=False)[0] == 200)

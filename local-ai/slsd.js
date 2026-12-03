@@ -191,7 +191,7 @@
     return new Promise(resolve => {
       let over = false; const end = () => { if (!over) { over = true; resolve(); } };
       try {
-        Office.context.ui.displayDialogAsync(`${location.origin}/slsd-notice.html`, { height: 30, width: 34, displayInIframe: true }, res => {
+        Office.context.ui.displayDialogAsync(`${window.AIVB_HERE || location.origin + '/'}slsd-notice.html`, { height: 30, width: 34, displayInIframe: true }, res => {
           if (res.status !== Office.AsyncResultStatus.Succeeded) return end();
           const d = res.value;
           d.addEventHandler(Office.EventType.DialogMessageReceived, a => {

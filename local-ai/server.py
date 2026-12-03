@@ -58,7 +58,7 @@ DATA_DIR = os.environ.get('AIVB_DATA_DIR') or os.path.join(os.environ.get('LOCAL
 STATIC = {'/': ('v10.html', 'text/html; charset=utf-8'), '/v10.html': ('v10.html', 'text/html; charset=utf-8'),
           '/gallery-dialog.html': ('gallery-dialog.html', 'text/html; charset=utf-8'),
           '/slsd-notice.html': ('slsd-notice.html', 'text/html; charset=utf-8'),
-          **{f'/{n}.js': (f'{n}.js', 'text/javascript; charset=utf-8') for n in ('gallery', 'understand', 'brand', 'svg2ppt', 'pptx', 'rebuild', 'plan', 'sections', 'original', 'faithful', 'napkin', 'studio', 'orchestrator', 'app', 'bridge', 'slsd', 'gate', 'antv', 'stylekit', 'sleditor', 'iconlib')},
+          **{f'/{n}.js': (f'{n}.js', 'text/javascript; charset=utf-8') for n in ('gallery', 'understand', 'brand', 'svg2ppt', 'pptx', 'rebuild', 'plan', 'sections', 'original', 'faithful', 'napkin', 'studio', 'orchestrator', 'app', 'bridge', 'slsd', 'gate', 'antv', 'stylekit', 'sleditor', 'iconlib', 'hostbase')},
           # 10.27: the icon library of the visuals (deploy/make-iconlib.py, from the team's asset share)
           '/assets/iconlib/iconlib.json': ('assets/iconlib/iconlib.json', 'application/json'),
           # the ribbon's icons (manifest-v10.xml), served by this host like the panel itself
@@ -71,6 +71,7 @@ STATIC = {'/': ('v10.html', 'text/html; charset=utf-8'), '/v10.html': ('v10.html
           **{f'/assets/slsd/{n}': (f'assets/slsd/{n}', 'image/png') for n in (os.listdir(os.path.join(HERE, 'assets', 'slsd')) if os.path.isdir(os.path.join(HERE, 'assets', 'slsd')) else []) if n.endswith('.png')},
           # 10.24: AntV Infographic (MIT, vendor/antv-infographic-LICENSE.txt), served locally - no CDN at run time
           '/vendor/antv-infographic.min.js': ('vendor/antv-infographic-0.2.20.min.js', 'text/javascript; charset=utf-8'),
+          '/vendor/antv-infographic-0.2.20.min.js': ('vendor/antv-infographic-0.2.20.min.js', 'text/javascript; charset=utf-8'),   # 10.31: its real name (the page from the web asks for it)
           # design packs (packs/*.js): layout families added without changing the application
           **{f'/packs/{n}': (f'packs/{n}', 'text/javascript; charset=utf-8') for n in os.listdir(os.path.join(HERE, 'packs')) if n.endswith('.js')}}
 MAX_BODY = 256 * 1024
@@ -102,6 +103,10 @@ if not (isinstance(CONFIG['slsd_addin'], str) and re.fullmatch(r'[A-Za-z0-9_. -]
     CONFIG['slsd_addin'] = 'SL_Smart_Design_v2_Key_Dec_25.ppam'     # a file name only: it becomes part of Application.Run's macro name
 PORT = int(sys.argv[sys.argv.index('--port') + 1]) if '--port' in sys.argv else int(os.environ.get('PORT') or os.environ.get('WEBSITES_PORT') or 8000) if HOSTED else int(CONFIG['port'])   # --port: tests only
 ALLOWED_HOSTS = {h.strip().lower() for h in os.environ.get('AIVB_PUBLIC_HOST', '').split(',') if h.strip()} if HOSTED else {f'localhost:{PORT}', f'127.0.0.1:{PORT}'}
+# 10.31: the panel may also come from the public web (GitHub Pages - Microsoft 365 Centralized Deployment refuses
+# localhost addresses in a manifest). Only these origins may call this PC's service, and only with the panel's header;
+# every other website is refused as before. config.json "web_origins" replaces the list.
+WEB_ORIGINS = set() if HOSTED else {str(o).rstrip('/').lower() for o in (CONFIG.get('web_origins') or ['https://2200030442karthik.github.io'])}
 if '--test' in sys.argv:    # tests only: also serve the test harness and its inputs
     STATIC.update({'/tests/harness.html': ('tests/harness.html', 'text/html; charset=utf-8'),
                    '/tests/diag.html': ('tests/diag.html', 'text/html; charset=utf-8'),
@@ -995,11 +1000,17 @@ class Handler(BaseHTTPRequestHandler):
             return False
         if api:
             origin = self.headers.get('Origin')
-            if self.headers.get('X-AIVB-Client') != '1' or (origin and origin not in {f'{SCHEME}://{h}' for h in ALLOWED_HOSTS}) \
-                    or self.headers.get('Sec-Fetch-Site') not in (None, 'same-origin', 'none'):
+            web = self.web_origin()
+            if self.headers.get('X-AIVB-Client') != '1' or (origin and not web and origin not in {f'{SCHEME}://{h}' for h in ALLOWED_HOSTS}) \
+                    or (not web and self.headers.get('Sec-Fetch-Site') not in (None, 'same-origin', 'none')):
                 self.fail(403, 'Cross-origin requests are not allowed.')
                 return False
         return True
+
+    def web_origin(self):
+        """10.31: the request's Origin when it is the panel's own web address (WEB_ORIGINS), else ''."""
+        o = str(self.headers.get('Origin') or '').rstrip('/').lower()
+        return o if o in WEB_ORIGINS else ''
 
     def send(self, code, body, ctype='application/json; charset=utf-8', extra=None):
         if not isinstance(body, (bytes, bytearray)):
@@ -1007,6 +1018,9 @@ class Handler(BaseHTTPRequestHandler):
         self.send_response(code)
         h = {'Content-Type': ctype, 'Content-Length': str(len(body)), 'Cache-Control': 'no-store',
              'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', **(extra or {})}
+        web = self.web_origin()
+        if web:                    # 10.31: the panel from its web address may read the answer
+            h.update({'Access-Control-Allow-Origin': web, 'Vary': 'Origin'})
         if ctype.startswith('image/') and code == 200:
             # 10.20.1: Office must be able to cache add-in images; any Cache-Control directive on them makes the ribbon
             # show a generic icon (Microsoft: troubleshoot-development-errors; manifest <Image>). Real PowerPoint, 16 Nov.
@@ -1032,8 +1046,18 @@ class Handler(BaseHTTPRequestHandler):
             return None
         return who
 
-    def do_OPTIONS(self):          # never grant cross-origin access
-        self.fail(403, 'Cross-origin requests are not allowed.')
+    def do_OPTIONS(self):
+        # 10.31: the browser's check before the panel from its web address calls this PC's service (CORS, and Private
+        # Network Access: a public page asking for a service on this computer); every other origin is refused
+        web = self.web_origin()
+        if not web or self.headers.get('Host', '').lower() not in ALLOWED_HOSTS:
+            return self.fail(403, 'Cross-origin requests are not allowed.')
+        self.send_response(204)
+        for k, v in {'Access-Control-Allow-Origin': web, 'Vary': 'Origin', 'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+                     'Access-Control-Allow-Headers': 'Content-Type, X-AIVB-Client, Authorization', 'Access-Control-Allow-Private-Network': 'true',
+                     'Access-Control-Max-Age': '600', 'Content-Length': '0'}.items():
+            self.send_header(k, v)
+        self.end_headers()
 
     def do_GET(self):
         path, _, qs = self.path.partition('?')
