@@ -14,8 +14,8 @@ SKIP_APP = set()          # every file: the Windows-only modules are imported on
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument('--stage', default=os.path.join(ROOT, 'Build_Stage', 'SL Editor'))
-    ap.add_argument('--out', default=os.path.join(ROOT, 'Dist_Installer', 'SL-Editor-Mac.zip'))
+    ap.add_argument('--stage', default=os.path.join(ROOT, 'Build_Stage', 'AI SL Smart Design'))
+    ap.add_argument('--out', default=os.path.join(ROOT, 'Dist_Installer', 'AI-SL-Smart-Design-Mac.zip'))
     a = ap.parse_args()
     app = os.path.join(a.stage, 'app')
     for need in (app, os.path.join(app, 'activation-bundle.json'), os.path.join(a.stage, 'manifest-slsd.template.xml')):
@@ -27,7 +27,7 @@ def main():
     with zipfile.ZipFile(tmp, 'w', zipfile.ZIP_DEFLATED, compresslevel=9) as z:
         def put(arc, data, exe=False):
             nonlocal n
-            zi = zipfile.ZipInfo('SL Editor/' + arc, date_time=time.localtime()[:6])
+            zi = zipfile.ZipInfo('AI SL Smart Design/' + arc, date_time=time.localtime()[:6])
             zi.compress_type = zipfile.ZIP_DEFLATED
             zi.external_attr = ((0o100755 if exe else 0o100644) << 16)
             zi.create_system = 3                                   # Unix: macOS's Archive Utility keeps the permissions

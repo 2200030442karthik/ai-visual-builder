@@ -45,6 +45,7 @@ import activation as ACT
 import features as FEAT
 import claude_visual as C
 import learn as L
+import hub as H
 
 VERSION = '10.22'
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -57,7 +58,7 @@ DATA_DIR = os.environ.get('AIVB_DATA_DIR') or os.path.join(os.environ.get('LOCAL
 STATIC = {'/': ('v10.html', 'text/html; charset=utf-8'), '/v10.html': ('v10.html', 'text/html; charset=utf-8'),
           '/gallery-dialog.html': ('gallery-dialog.html', 'text/html; charset=utf-8'),
           '/slsd-notice.html': ('slsd-notice.html', 'text/html; charset=utf-8'),
-          **{f'/{n}.js': (f'{n}.js', 'text/javascript; charset=utf-8') for n in ('gallery', 'understand', 'brand', 'svg2ppt', 'pptx', 'rebuild', 'plan', 'sections', 'original', 'faithful', 'napkin', 'studio', 'orchestrator', 'app', 'bridge', 'slsd', 'gate', 'antv', 'stylekit', 'sleditor', 'iconlib')},
+          **{f'/{n}.js': (f'{n}.js', 'text/javascript; charset=utf-8') for n in ('gallery', 'understand', 'brand', 'svg2ppt', 'pptx', 'rebuild', 'plan', 'sections', 'original', 'faithful', 'napkin', 'studio', 'orchestrator', 'app', 'bridge', 'slsd', 'gate', 'antv', 'stylekit', 'sleditor', 'iconlib', 'hostbase')},
           # 10.27: the icon library of the visuals (deploy/make-iconlib.py, from the team's asset share)
           '/assets/iconlib/iconlib.json': ('assets/iconlib/iconlib.json', 'application/json'),
           # the ribbon's icons (manifest-v10.xml), served by this host like the panel itself
@@ -70,10 +71,11 @@ STATIC = {'/': ('v10.html', 'text/html; charset=utf-8'), '/v10.html': ('v10.html
           **{f'/assets/slsd/{n}': (f'assets/slsd/{n}', 'image/png') for n in (os.listdir(os.path.join(HERE, 'assets', 'slsd')) if os.path.isdir(os.path.join(HERE, 'assets', 'slsd')) else []) if n.endswith('.png')},
           # 10.24: AntV Infographic (MIT, vendor/antv-infographic-LICENSE.txt), served locally - no CDN at run time
           '/vendor/antv-infographic.min.js': ('vendor/antv-infographic-0.2.20.min.js', 'text/javascript; charset=utf-8'),
+          '/vendor/antv-infographic-0.2.20.min.js': ('vendor/antv-infographic-0.2.20.min.js', 'text/javascript; charset=utf-8'),   # 10.31: its real name (the page from the web asks for it)
           # design packs (packs/*.js): layout families added without changing the application
           **{f'/packs/{n}': (f'packs/{n}', 'text/javascript; charset=utf-8') for n in os.listdir(os.path.join(HERE, 'packs')) if n.endswith('.js')}}
 MAX_BODY = 256 * 1024
-GALLERY_MAX_BODY = 8 * 1024 * 1024     # the large gallery's thumbnails (V10.16)
+GALLERY_MAX_BODY = 20 * 1024 * 1024    # the large gallery's thumbnails (V10.16; 10.29: up to 120 designs)
 MAX_TEXT = 10000
 
 # paid_policy (10.13, orchestrator.js): whether "Generate visuals" may use the paid providers: never | when-needed | always;
@@ -101,6 +103,10 @@ if not (isinstance(CONFIG['slsd_addin'], str) and re.fullmatch(r'[A-Za-z0-9_. -]
     CONFIG['slsd_addin'] = 'SL_Smart_Design_v2_Key_Dec_25.ppam'     # a file name only: it becomes part of Application.Run's macro name
 PORT = int(sys.argv[sys.argv.index('--port') + 1]) if '--port' in sys.argv else int(os.environ.get('PORT') or os.environ.get('WEBSITES_PORT') or 8000) if HOSTED else int(CONFIG['port'])   # --port: tests only
 ALLOWED_HOSTS = {h.strip().lower() for h in os.environ.get('AIVB_PUBLIC_HOST', '').split(',') if h.strip()} if HOSTED else {f'localhost:{PORT}', f'127.0.0.1:{PORT}'}
+# 10.31: the panel may also come from the public web (GitHub Pages - Microsoft 365 Centralized Deployment refuses
+# localhost addresses in a manifest). Only these origins may call this PC's service, and only with the panel's header;
+# every other website is refused as before. config.json "web_origins" replaces the list.
+WEB_ORIGINS = set() if HOSTED else {str(o).rstrip('/').lower() for o in (CONFIG.get('web_origins') or ['https://2200030442karthik.github.io'])}
 if '--test' in sys.argv:    # tests only: also serve the test harness and its inputs
     STATIC.update({'/tests/harness.html': ('tests/harness.html', 'text/html; charset=utf-8'),
                    '/tests/diag.html': ('tests/diag.html', 'text/html; charset=utf-8'),
@@ -127,8 +133,9 @@ ACT_BUNDLE = os.environ.get('AIVB_BUNDLE') or os.path.join(HERE, ACT.BUNDLE_NAME
 ACT_STATE = {'t': 0.0, 'v': None}
 ACT_LOCK = threading.Lock()
 ACT_TRIES = []
-NOT_ACTIVATED = 'AI Visual Builder is not activated on this PC. Open AI Visual Builder and enter the activation key from your manager.'
+NOT_ACTIVATED = 'AI SL Smart Design is not activated on this PC. Open AI SL Smart Design and enter the activation key from your manager.'
 STATIC['/activate.html'] = ('activate.html', 'text/html; charset=utf-8')
+STATIC['/admin.html'] = ('admin.html', 'text/html; charset=utf-8')      # 10.28: the access hub's page (its API checks the admin key)
 # Pages and scripts are always served: the panel page is also the SL Smart Design tab's function file (one runtime), and
 # gate.js shows the activation form over the panel. Without activation only these APIs answer: status, the activation
 # itself, and SL Smart Design's own commands and the panel opening (SL Smart Design has its own licence check).
@@ -144,9 +151,10 @@ def activation_state(force=False):
         return {'ok': True, 'required': False}
     with ACT_LOCK:
         v, now = ACT_STATE['v'], time.time()
-        if force or not v or not v['ok'] or now - ACT_STATE['t'] > 60:
-            v = dict(ACT.status(DATA_DIR, ACT_BUNDLE), required=True)
+        if force or not v or not v['ok'] or now - ACT_STATE['t'] > 5:
+            v = dict(ACT.status(DATA_DIR, ACT_BUNDLE, locked_addin=None if TEST_NO_PAID else feat_locked()), required=True)
             ACT_STATE.update(t=now, v=v)
+            hub_checkin(v, 'ai')
         return v
 
 
@@ -160,7 +168,7 @@ def activation_try(b):
         ACT_TRIES.append(now)
     if not ACTIVATION:
         return {'ok': True, 'required': False}
-    res = ACT.activate(str(b.get('key') or '')[:80], DATA_DIR, ACT_BUNDLE)
+    res = ACT.activate(str(b.get('key') or '')[:80], DATA_DIR, ACT_BUNDLE, manage_addin=not TEST_NO_PAID)
     log('activation ' + ('done' if res.get('ok') else 'refused (' + str(res.get('reason')) + ')'))
     activation_state(force=True)
     return {k: res.get(k) for k in ('ok', 'reason', 'message', 'label', 'expires', 'days_left', 'services') if k in res}
@@ -186,7 +194,9 @@ def features_state(clean=False):
     if not os.path.exists(FEAT_BUNDLE):
         return {'ok': False, 'reason': 'not-in-package', 'message': 'SL Design and SL Animation are not part of this installation.'}
     try:
-        return FEAT.status(DATA_DIR, FEAT_BUNDLE, clean=clean, locked_addin=feat_locked() if clean else None)
+        v = FEAT.status(DATA_DIR, FEAT_BUNDLE, clean=clean, locked_addin=feat_locked() if clean else None)
+        hub_checkin(v, 'features')
+        return v
     except Exception as e:      # never stops the service
         log(f'features: {type(e).__name__}')
         return {'ok': False, 'reason': 'error', 'message': 'The access could not be checked.'}
@@ -236,6 +246,35 @@ CSP = ("default-src 'self'; script-src 'self' 'unsafe-inline' https://appsforoff
 
 def log(*a):
     print(time.strftime('%H:%M:%S'), *a, flush=True)
+
+
+# ---------------------------------------------------------------- 10.28: the access hub (hub.py)
+# A package with hub.json: the administrator's signed list on the team share decides each key (withdrawn, waiting for
+# approval, a new expiry), read in the background; each PC reports its use there. Test hosts never touch the share.
+HUB = None
+if ACTIVATION and not TEST_NO_PAID:
+    _hub_cfg = H.load_config(HERE)
+    if _hub_cfg:
+        HUB = H.Hub(_hub_cfg, DATA_DIR, log)
+        ACT.HUB = HUB.verdict
+        HUB.start()
+
+
+def hub_checkin(v, kind):
+    if HUB and v.get('ok') and v.get('id'):
+        HUB.checkin(v['id'], {'kind': kind, 'label': v.get('label') or '', 'expires': v.get('expires') or '', 'version': VERSION})
+
+
+def hub_admin(b=None):
+    """The administrator's view and changes (only on the PC that holds the hub's private key)."""
+    if TEST_NO_PAID or not H.is_admin(DATA_DIR):
+        raise NapkinError('This PC does not manage the access hub.', 403)
+    try:
+        if b is None:
+            return H.admin_overview(DATA_DIR)
+        return H.admin_change(DATA_DIR, str(b.get('action') or ''), str(b.get('key') or '') or None, b.get('value'))
+    except (ValueError, OSError) as e:
+        raise NapkinError(f'The access list could not be changed: {e}', 400)
 
 
 # ---------------------------------------------------------------- Napkin AI (https://api.napkin.ai/)
@@ -640,7 +679,7 @@ def claude_icons(b, who=None):
         raise NapkinError('No points given.', 400)
     if TEST_NO_PAID or CONFIG['paid_policy'] == 'never':
         return {'ok': False, 'source': 'off', 'error': 'Claude is switched off by the administrator.', 'icons': [None] * min(8, len(items))}
-    return C.generate_icons(C.settings(DATA_DIR), items, timeout_s=max(60, CONFIG.get('claude_timeout_s', 30)), style=str(b.get('style') or '3d'))
+    return C.generate_icons(C.settings(DATA_DIR), items, timeout_s=max(60, CONFIG.get('claude_timeout_s', 30)), style=str(b.get('style') or 'color'))
 
 
 def icons_pick(b, who=None):
@@ -668,7 +707,7 @@ def claude_icon(b, who=None):
         return {'ok': False, 'source': 'off', 'error': 'Claude is switched off by the administrator; choose one of the library icons.'}
     s = C.settings(DATA_DIR)
     try:
-        return C.generate_icon(s, desc, timeout_s=CONFIG.get('claude_timeout_s', 30), style=str(b.get('style') or 'flat'))
+        return C.generate_icon(s, desc, timeout_s=CONFIG.get('claude_timeout_s', 30), style=str(b.get('style') or 'color'))
     except Exception as e:
         log(f'claude_icon failed: {e}')
         raise NapkinError(f'Icon generation failed: {e}', 500)
@@ -693,7 +732,7 @@ def gallery_put(b):
     if len(GALLERY) >= 20 and k not in GALLERY:
         GALLERY.pop(min(GALLERY, key=lambda x: GALLERY[x]['at']))
     items = [{'i': int(x.get('i', 0)), 'name': str(x.get('name') or '')[:120], 'category': str(x.get('category') or '')[:60], 'edit': str(x.get('edit') or '')[:20],
-              'slides': int(x.get('slides') or 1), 'ai': bool(x.get('ai')), 'src': str(x.get('src') or '')[:12], 'srcName': str(x.get('srcName') or '')[:30], 'srcWhy': str(x.get('srcWhy') or '')[:200], 'svg': str(x.get('svg') or '')} for x in (b.get('items') or [])[:60] if isinstance(x, dict)]
+              'slides': int(x.get('slides') or 1), 'ai': bool(x.get('ai')), 'src': str(x.get('src') or '')[:12], 'srcName': str(x.get('srcName') or '')[:30], 'srcWhy': str(x.get('srcWhy') or '')[:200], 'svg': str(x.get('svg') or '')} for x in (b.get('items') or [])[:120] if isinstance(x, dict)]   # 10.29: 70+ designs
     GALLERY[k] = {'at': now, 'data': {'v': int(b.get('v') or 0), 'items': items, 'sel': int(b.get('sel', -1)), 'note': str(b.get('note') or '')[:400],
                                       'err': bool(b.get('err')), 'busy': bool(b.get('busy')), 'open': b.get('open', True) is not False}}
     return {'ok': True}
@@ -961,11 +1000,17 @@ class Handler(BaseHTTPRequestHandler):
             return False
         if api:
             origin = self.headers.get('Origin')
-            if self.headers.get('X-AIVB-Client') != '1' or (origin and origin not in {f'{SCHEME}://{h}' for h in ALLOWED_HOSTS}) \
-                    or self.headers.get('Sec-Fetch-Site') not in (None, 'same-origin', 'none'):
+            web = self.web_origin()
+            if self.headers.get('X-AIVB-Client') != '1' or (origin and not web and origin not in {f'{SCHEME}://{h}' for h in ALLOWED_HOSTS}) \
+                    or (not web and self.headers.get('Sec-Fetch-Site') not in (None, 'same-origin', 'none')):
                 self.fail(403, 'Cross-origin requests are not allowed.')
                 return False
         return True
+
+    def web_origin(self):
+        """10.31: the request's Origin when it is the panel's own web address (WEB_ORIGINS), else ''."""
+        o = str(self.headers.get('Origin') or '').rstrip('/').lower()
+        return o if o in WEB_ORIGINS else ''
 
     def send(self, code, body, ctype='application/json; charset=utf-8', extra=None):
         if not isinstance(body, (bytes, bytearray)):
@@ -973,6 +1018,9 @@ class Handler(BaseHTTPRequestHandler):
         self.send_response(code)
         h = {'Content-Type': ctype, 'Content-Length': str(len(body)), 'Cache-Control': 'no-store',
              'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', **(extra or {})}
+        web = self.web_origin()
+        if web:                    # 10.31: the panel from its web address may read the answer
+            h.update({'Access-Control-Allow-Origin': web, 'Vary': 'Origin'})
         if ctype.startswith('image/') and code == 200:
             # 10.20.1: Office must be able to cache add-in images; any Cache-Control directive on them makes the ribbon
             # show a generic icon (Microsoft: troubleshoot-development-errors; manifest <Image>). Real PowerPoint, 16 Nov.
@@ -998,8 +1046,18 @@ class Handler(BaseHTTPRequestHandler):
             return None
         return who
 
-    def do_OPTIONS(self):          # never grant cross-origin access
-        self.fail(403, 'Cross-origin requests are not allowed.')
+    def do_OPTIONS(self):
+        # 10.31: the browser's check before the panel from its web address calls this PC's service (CORS, and Private
+        # Network Access: a public page asking for a service on this computer); every other origin is refused
+        web = self.web_origin()
+        if not web or self.headers.get('Host', '').lower() not in ALLOWED_HOSTS:
+            return self.fail(403, 'Cross-origin requests are not allowed.')
+        self.send_response(204)
+        for k, v in {'Access-Control-Allow-Origin': web, 'Vary': 'Origin', 'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+                     'Access-Control-Allow-Headers': 'Content-Type, X-AIVB-Client, Authorization', 'Access-Control-Allow-Private-Network': 'true',
+                     'Access-Control-Max-Age': '600', 'Content-Length': '0'}.items():
+            self.send_header(k, v)
+        self.end_headers()
 
     def do_GET(self):
         path, _, qs = self.path.partition('?')
@@ -1029,6 +1087,13 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(200, act)
         if path == '/api/features':
             return self.send(200, features_state())
+        if path == '/api/hub/admin':           # 10.28: the administrator's access page (own guard: the hub's private key)
+            try:
+                return self.send(200, hub_admin())
+            except NapkinError as e:
+                return self.fail(e.code, str(e))
+        if path == '/api/hub/me':
+            return self.send(200, {'admin': not TEST_NO_PAID and H.is_admin(DATA_DIR), 'hub': bool(HUB)})
         if not act['ok'] and path not in ACT_FREE_GET:
             return self.fail(403, NOT_ACTIVATED)
         try:
@@ -1103,6 +1168,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(200, activation_try(b))
             if path == '/api/features/activate':
                 return self.send(200, features_try(b))
+            if path == '/api/hub/admin':
+                return self.send(200, hub_admin(b))
             if path not in ACT_FREE_POST and not activation_state()['ok']:
                 return self.fail(403, NOT_ACTIVATED)
             # a test panel host never makes a paid request (the tests use saved results and stand-ins)
@@ -1183,6 +1250,19 @@ def slsd_tab_loop():
         time.sleep(15)
 
 
+def activation_watch():
+    """12/2026: the activation is checked by the service itself - at start and every minute - so after a (re)install
+    the SL Design and SL Animation tabs are unlocked (the real SL_Audomation put in place of the locked copy the
+    installer writes) without anyone opening the panel; a withdrawn or expired key locks them again the same way."""
+    time.sleep(3)
+    while True:
+        try:
+            activation_state(force=True)
+        except Exception as e:      # never stops the service
+            log(f'activation check: {type(e).__name__}')
+        time.sleep(60)
+
+
 def main():
     global SCHEME
     plain = '--http' in sys.argv or HOSTED
@@ -1210,6 +1290,8 @@ def main():
         srv.socket = ctx.wrap_socket(srv.socket, server_side=True, do_handshake_on_connect=False)
     if not HOSTED and not TEST_NO_PAID:    # expired, withdrawn or copied access: the locked copy back; access given: the real add-in
         threading.Thread(target=features_state, kwargs={'clean': True}, daemon=True, name='features').start()
+    if ACTIVATION and not TEST_NO_PAID:
+        threading.Thread(target=activation_watch, daemon=True, name='activation').start()
     if os.environ.get('AIVB_SLSD_UNIFY') == '1' and not HOSTED and sys.platform == 'win32':
         threading.Thread(target=slsd_tab_loop, daemon=True, name='slsd-tab').start()
     log(f'AI Visual Builder {VERSION} on ' + (f'port {PORT} (hosted for {", ".join(sorted(ALLOWED_HOSTS))})' if HOSTED else f'{SCHEME}://localhost:{PORT}/') + '  (Ctrl+C to stop)')

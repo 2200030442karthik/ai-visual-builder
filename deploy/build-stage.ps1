@@ -1,4 +1,4 @@
-﻿# Stages Build_Stage\SL Editor\ : everything the SL Editor installers carry (10.26: the only packaging there is).
+# Stages Build_Stage\SL Editor\ : everything the SL Editor installers carry (10.26: the only packaging there is).
 #   - the full app (server.py, panel, packs, library, icons, Claude/Napkin integration and checks) and its Python runtime
 #   - activation-bundle.json: the organization's Claude and Napkin keys, ENCRYPTED; only an activation key unlocks them
 #     (made once with "python local-ai\activation.py issue ..."; reused for later versions so activations are kept)
@@ -16,7 +16,7 @@ $La = Join-Path $Root 'local-ai'
 $Src = Join-Path $PSScriptRoot 'installer'
 $PyVer = '3.14.7'; $AnthropicVer = '2.3.0'
 if (-not $Out) { $Out = Join-Path $Root 'Build_Stage' }
-$Name = 'SL Editor'
+$Name = 'AI SL Smart Design'
 $Stage = Join-Path $Out $Name
 $t0 = Get-Date
 
@@ -66,6 +66,9 @@ Copy-Item (Join-Path $La 'vendor') (Join-Path $app 'vendor') -Recurse          #
 Remove-Item (Join-Path $app 'packs\README.txt') -ErrorAction SilentlyContinue
 Copy-Item (Join-Path $Src 'run_server.pyw') $app
 Copy-Item $Bundle (Join-Path $app 'activation-bundle.json')
+# 10.28: the access hub (hub.py): the share and the administrator's PUBLIC key; no secret (python local-ai\hub.py init)
+$hubCfg = Join-Path $PSScriptRoot 'hub.json'
+if (Test-Path $hubCfg) { Copy-Item $hubCfg (Join-Path $app 'hub.json') }
 $cfg = Get-Content (Join-Path $La 'config.json') -Raw | ConvertFrom-Json
 $cfg.paid_policy = 'always'               # 10.24: Claude designs for every new text (the owner's choice); keys only work after activation
 [IO.File]::WriteAllText((Join-Path $app 'config.json'), ($cfg | ConvertTo-Json -Depth 4), (New-Object Text.UTF8Encoding $false))
@@ -83,14 +86,12 @@ foreach ($n in 'SL_Smart_Design_v2_Key_Dec_25', 'SL_Audomation') {
         $st = & python -I -c "import sys,json; sys.path.insert(0, sys.argv[2]); import addin_tabs as A; t = A.tabs(open(sys.argv[1], 'rb').read()); print(json.dumps(t))" $f $La
         if ($st -and $st -ne 'null' -and $st -match 'true') { $ok = $f; break }        # an original: its tabs visible
     }
-    if (-not $ok) { throw "No original $n.ppam on this PC (PowerPoint's add-in folder): SL Editor needs it for its tabs." }
+    if (-not $ok) { throw "No original $n.ppam on this PC (PowerPoint's add-in folder): AI SL Smart Design needs it for its tabs." }
     if ($n -eq 'SL_Audomation') {
-        # 10.26: SL Design and SL Animation ship LOCKED (ribbon visible, buttons disabled, no macro code); the real add-in
-        # is only in features-bundle.json, encrypted - an SLDA access key unlocks it (local-ai\features.py)
+        # SL Design and SL Animation ship LOCKED (ribbon visible, buttons disabled, no macro code); the real add-in
+        # is encrypted inside activation-bundle.json and unlocked automatically by the single AIVB-... activation key
         & python (Join-Path $La 'features.py') locked --addin $ok --out (Join-Path $ad "$n.ppam") | Out-Null
         if ($LASTEXITCODE -ne 0) { throw 'The locked SL_Audomation could not be made.' }
-        if (-not $Features) { throw 'SL Editor needs the SL Design and SL Animation bundle (-Features features-bundle.json).' }
-        Copy-Item $Features (Join-Path $app 'features-bundle.json')
     } else { Copy-Item $ok (Join-Path $ad "$n.ppam") }
 }
 

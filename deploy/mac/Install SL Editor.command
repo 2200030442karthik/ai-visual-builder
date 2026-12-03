@@ -17,9 +17,9 @@ AGENT="$HOME/Library/LaunchAgents/com.simplilearn.sleditor.plist"
 PORT=44317
 LOG="$DATA/install.log"
 
-msg() { osascript -e "display dialog \"$1\" buttons {\"OK\"} default button 1 with title \"SL Editor\" with icon note" >/dev/null 2>&1 || echo "$1"; }
-fail() { osascript -e "display dialog \"$1\" buttons {\"OK\"} default button 1 with title \"SL Editor\" with icon stop" >/dev/null 2>&1 || echo "$1"; exit 1; }
-ask() { osascript -e "button returned of (display dialog \"$1\" buttons {\"Cancel\", \"$2\"} default button 2 with title \"SL Editor\")" 2>/dev/null; }
+msg() { osascript -e "display dialog \"$1\" buttons {\"OK\"} default button 1 with title \"AI SL Smart Design\" with icon note" >/dev/null 2>&1 || echo "$1"; }
+fail() { osascript -e "display dialog \"$1\" buttons {\"OK\"} default button 1 with title \"AI SL Smart Design\" with icon stop" >/dev/null 2>&1 || echo "$1"; exit 1; }
+ask() { osascript -e "button returned of (display dialog \"$1\" buttons {\"Cancel\", \"$2\"} default button 2 with title \"AI SL Smart Design\")" 2>/dev/null; }
 
 [ "$(uname)" = "Darwin" ] || fail "This installer is for a Mac."
 [ -d "$PAY/app" ] || fail "The installer is incomplete: keep the payload folder next to this file (unzip the whole SL-Editor-Mac.zip)."
@@ -72,8 +72,8 @@ import json, os, sys
 tpl_path, policy, me, pilot, data = sys.argv[1:6]
 try: tpl = json.load(open(tpl_path, encoding='utf-8'))
 except Exception: tpl = {}
-json.dump({'_comment': 'SL Editor (Mac)', 'mode': 'windows', 'allowed_users': [me], 'napkin_max_per_day': 0,
-           'napkin_max_per_user_per_day': 30, 'claude_max_per_user_per_day': 30, 'template': tpl}, open(policy, 'w', encoding='utf-8'), indent=2)
+json.dump({'_comment': 'AI SL Smart Design (Mac)', 'mode': 'windows', 'allowed_users': [me], 'napkin_max_per_day': 0,
+           'napkin_max_per_user_per_day': 0, 'claude_max_per_user_per_day': 0, 'template': tpl}, open(policy, 'w', encoding='utf-8'), indent=2)
 json.dump({'instance': 'SLEditorMac', 'port': 44317, 'data_dir': data, 'access_path': policy, 'activation': True, 'slsd_unify': False},
           open(pilot, 'w', encoding='utf-8'), indent=2)
 PYEOF
@@ -94,18 +94,19 @@ cat > "$AGENT" <<PLIST
 PLIST
 launchctl load "$AGENT" >>"$LOG" 2>&1 || fail "The SL Editor service could not be started (see $LOG)."
 
-# 5. SL Editor in PowerPoint, and the company add-ins (SL Smart Design, SL Design and SL Animation tabs)
-mkdir -p "$WEF"
-sed "s/__PORT__/$PORT/g" "$PAY/manifest-slsd.template.xml" > "$WEF/manifest-slsd.xml"
+# 5. 12/2026: the ribbon comes from Microsoft 365 Centralized Deployment (the admin center); an earlier sideloaded
+#    copy of the add-in is removed so PowerPoint never has it twice. The company add-ins (SL Smart Design, SL Design
+#    and SL Animation tabs) are copied as before.
+rm -f "$WEF/manifest-slsd.xml"
 if [ -d "$PAY/addins" ]; then mkdir -p "$ADDINS"; cp -f "$PAY/addins/"*.ppam "$ADDINS/" 2>>"$LOG" || true; fi
 
 for i in $(seq 1 30); do
   if curl -sk --max-time 2 -H 'X-AIVB-Client: 1' "https://localhost:$PORT/api/status" >/dev/null 2>&1; then
-    msg "SL Editor is installed.
+    msg "AI SL Smart Design is installed.
 
 1. Start PowerPoint and open a presentation.
-2. Insert > Add-ins > My Add-ins > Developer Add-ins > SL Editor (first time only). Then use Home > SL Editor.
-3. Enter your activation key once.
+2. Sign in to PowerPoint with your work account: AI SL Smart Design appears on the Home tab (deployed by your administrator; it can take a few hours the first time).
+3. Enter your activation key once (unlocks all 3 tabs).
 4. For the SL Smart Design, SL Design and SL Animation tools: Tools > PowerPoint Add-ins, tick SL_Smart_Design_v2_Key_Dec_25 and SL_Audomation (first time only)."
     exit 0
   fi

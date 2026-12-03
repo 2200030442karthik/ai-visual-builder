@@ -237,14 +237,14 @@ def t_manifest(port_up):
     check('ribbon', 'same add-in Id as manifest-v10.xml (replaces it, not a second add-in)', root.find('o:Id', ns).text == v10.find('o:Id', ns).text)
     check('ribbon', 'version is a.b.c.d and newer than V10.20.0', re.fullmatch(r'\d+\.\d+\.\d+\.\d+', root.find('o:Version', ns).text) and
           tuple(map(int, root.find('o:Version', ns).text.split('.'))) > tuple(map(int, v10.find('o:Version', ns).text.split('.'))))
-    # 10.25 SL Editor: Home > SL Editor (the panel), SL Design, SL Animation; one custom tab "SL Editor"
+    # 10.25 AI SL Smart Design: Home > AI SL Smart Design (the panel), SL Design, SL Animation; one custom tab "AI SL Smart Design"
     home = root.find('.//v:OfficeTab', ns)
     hs = {s.get('id'): s.get('DefaultValue') for s in root.iter() if s.tag.endswith('}String')}
     hl = [hs.get(c.find('v:Label', ns).get('resid')) for c in home.iter('{%s}Control' % ns['v'])] if home is not None else []
-    check('ribbon', 'Home tab: SL Editor and the SL Design & Animation access (10.26)', home is not None and home.get('id') == 'TabHome' and hl == ['SL Editor', 'SL Design & Animation'], hl)
+    check('ribbon', 'Home tab: AI SL Smart Design and the SL Design & Animation access (10.26)', home is not None and home.get('id') == 'TabHome' and hl == ['AI SL Smart Design', 'SL Design & Animation'], hl)
     tabs = root.findall('.//v:CustomTab', ns)
     strings = {s.get('id'): s.get('DefaultValue') for s in root.iter() if s.tag.endswith('}String')}
-    check('ribbon', 'one custom tab "SL Editor"', len(tabs) == 1 and strings.get(tabs[0].find('v:Label', ns).get('resid')) == 'SL Editor')
+    check('ribbon', 'one custom tab "AI SL Smart Design"', len(tabs) == 1 and strings.get(tabs[0].find('v:Label', ns).get('resid')) == 'AI SL Smart Design')
     groups = tabs[0].findall('v:Group', ns)
     labels = [strings[g.find('v:Label', ns).get('resid')] for g in groups]
     check('ribbon', 'groups Design | SL Templates | Miscellaneous | Shape Rename | SL Design & Animation', labels == ['Design', 'SL Templates', 'Miscellaneous', 'Shape Rename', 'SL Design & Animation'], labels)

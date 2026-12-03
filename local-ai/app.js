@@ -8,7 +8,7 @@
    - The ribbon opens the panel on a section: ?open=slides | edit (manifest-v10.xml).
    Loaded last (after studio.js). */
 const APP_VERSION = '10.20.0';
-const APP = { list: [], sel: -1, text: '', busy: false, stale: false, lastIns: null, dupOk: '', filter: 'All', shown: 0 };
+const APP = { list: [], sel: -1, text: '', busy: false, inserting: false, stale: false, lastIns: null, dupOk: '', filter: 'All', shown: 0 };
 const QS = new URLSearchParams(location.search);
 // ?dev=1: this load only; Ctrl+Alt+Shift+D: remembered on this PC until pressed again (or ?dev=0)
 const APP_DEV = (() => { if (QS.get('dev') === '1') return true; try { if (QS.get('dev') === '0') localStorage.removeItem('aivb.dev'); return localStorage.getItem('aivb.dev') === '1'; } catch (e) { return false; } })();
@@ -169,6 +169,19 @@ const appSay = (msg, err) => { setStatus0(msg, err); if (typeof galPublish === '
     $('devLog').addEventListener('click', () => setStatus0(ORCH.log.slice(-25).map(x => `${x.at} ${x.what}`).join('\n') || 'Nothing generated yet.'));
     $('devLeave').addEventListener('click', () => { location.href = location.pathname + '?dev=0'; });
   }
+  // 10.28: the administrator's PC (it holds the access hub's signing key) gets a link to the team access page
+  (async () => {
+    try {
+      const r = await fetch('/api/hub/me', { headers: { 'X-AIVB-Client': '1' } });
+      if (!r.ok || !(await r.json()).admin) return;
+      const b = document.createElement('button');
+      b.type = 'button'; b.id = 'appAdmin'; b.className = 'applarge'; b.textContent = 'Manage team access';
+      b.addEventListener('click', () => { const u = (window.AIVB_SERVICE || location.origin) + '/admin.html';   // 10.31: always this PC's service
+        try { if (window.Office && Office.context && Office.context.ui && Office.context.ui.openBrowserWindow) { Office.context.ui.openBrowserWindow(u); return; } } catch (e) { /* the window below */ }
+        window.open(u, '_blank'); });
+      af.appendChild(b);
+    } catch (e) { /* no hub here */ }
+  })();
 })();
 document.addEventListener('keydown', e => {
   if (e.ctrlKey && e.altKey && e.shiftKey && (e.key === 'D' || e.key === 'd')) {
@@ -185,8 +198,8 @@ function appButtons() {
   $('appGen').disabled = APP.busy || !has;
   $('appGen').innerHTML = APP.busy ? '<span class="spin" style="border-color:#fff;border-top-color:transparent"></span>Generating…' : APP.list.length && !APP.stale ? 'Generate again' : 'Generate visuals';
   const review = c && c.engine === 'builtin' && typeof needsReview === 'function' && needsReview(state.sec);
-  $('appInsert').disabled = !c || APP.busy || APP.stale || !state.inOffice || !gateOK() || (review && !$('appReviewed').checked);
-  if ($('appInsertNew')) $('appInsertNew').disabled = !c || APP.busy || APP.stale || !state.inOffice || (review && !$('appReviewed').checked);   // 10.24: a new slide needs no free space here
+  $('appInsert').disabled = !c || APP.inserting || APP.stale || !state.inOffice || !gateOK() || (review && !$('appReviewed').checked);
+  if ($('appInsertNew')) $('appInsertNew').disabled = !c || APP.inserting || APP.stale || !state.inOffice || (review && !$('appReviewed').checked);   // 10.24: a new slide needs no free space here
   $('appInsert').textContent = !c ? 'Select a visual to insert' : !state.inOffice ? 'Open in PowerPoint to insert' : !gateOK() ? 'Select a Content Slide to insert' : review && !$('appReviewed').checked ? 'Confirm the checked points first'
     : APP_DEV ? `Insert selected visual${c.slides > 1 ? ` (${c.slides} slides)` : ''}` :  `Insert “${appName(c)}”${c.slides > 1 ? ` (${c.slides} slides)` : ''}`
   $('appMore').disabled = APP.busy || !APP.list.length || APP.stale;
@@ -349,14 +362,14 @@ async function appSection(d) {
 async function appInsert(opts) {
   opts = opts && !(opts instanceof Event) ? opts : {};
   const c = APP.list[APP.sel];
-  if (!c || APP.busy || APP.stale) return;
+  if (!c || APP.inserting || APP.stale) return;
   // the same visual, just inserted and still there: a second press for another copy
   if (APP.lastIns && APP.lastIns.ref === state.lastInsert && state.lastInsert && APP.lastIns.id === c.id && APP.dupOk !== c.id) {
     APP.dupOk = c.id;
     appSay('This visual was just inserted. Press Insert again to add another copy, or Undo last insert to take it out.', true);
     return;
   }
-  APP.busy = true; appButtons();
+  APP.inserting = true; appButtons();
   if (c.engine === 'builtin') $('reviewed').checked = $('appReviewed').checked;
   appSay('Inserting…');
   $('appFit').hidden = true;
@@ -367,41 +380,24 @@ async function appInsert(opts) {
     // slide only when the user asks for it (opts.newSlide, from the offer below)
     if (opts.newSlide) state.forceNew = true;
     try { ok = await c.insert(); } finally { state.forceNew = false; }
-    if (!ok && state.lastFull && !$('newSlide').checked && !opts.newSlide) { appFitOffer(c); return false; }
+    // 10.29 (owner's choice): laid out again or scaled for the slide's free part first; when even that cannot keep the
+    // text readable, the visual goes on a new slide after this one at once (the slide's own content is never covered)
+    if (!ok && state.lastFull && !$('newSlide').checked && !opts.newSlide) {
+      state.forceNew = true; moved = 'auto';
+      try { ok = await c.insert(); } finally { state.forceNew = false; }
+    }
     if (ok) {
       APP.lastIns = { ref: state.lastInsert, id: c.id }; APP.dupOk = '';
       if (c.family) ORCH.recent = [c.family].concat((ORCH.recent || []).filter(f => f !== c.family)).slice(0, 4);   // 10.21.1: deck variety
       // 10.27: what was chosen teaches the next visuals (learn.py): this layout and the icons of its points
       if (typeof learnSend === 'function') learnSend({ kind: 'insert', layout: typeof orchLayoutKey === 'function' ? orchLayoutKey(c) : c.family, icons: (c.points || []).filter(p => /^L:/.test(String(p[1]))) });
       const extra = state.lastInsert && (state.lastInsert.extraSlides || []).length, k = state.lastFit || 1;
-      appSay(`Inserted “${appName(c)}”${moved ? ' on a new slide after this one, as you chose' : state.lastInsert && state.lastInsert.newSlide ? ' on a new slide' : ' on this slide'}` +
+      appSay(`Inserted “${appName(c)}”${moved === 'auto' ? ' on a new slide after this one: this slide has no room for it beside its content at a readable size' : moved ? ' on a new slide after this one, as you chose' : state.lastInsert && state.lastInsert.newSlide ? ' on a new slide' : ' on this slide'}` +
         `${extra ? ` and ${extra} more slide${extra > 1 ? 's' : ''}` : ''}${k < 0.995 ? `, scaled to ${Math.round(k * 100)} % to fit beside the text` : ''}. Every text and shape is editable in PowerPoint. Undo last insert takes it out.`);
     } else appSay('Nothing was inserted. ' + friendly($('status').textContent), true);
   } catch (e) { appSay('Nothing was inserted: ' + friendly(errText(e)), true); }
-  finally { APP.busy = false; appButtons(); updateButtons(); }
+  finally { APP.inserting = false; appButtons(); updateButtons(); }
   return ok;
-}
-
-/* 10.21.1: the chosen design does not fit the selected slide's free part. Nothing was inserted; say so, and offer the
-   best-ranked designs that do fit there (same content, laid out for that space) and a new slide - each only on a click. */
-function appFitOffer(c) {
-  const R = state.lastFree, box = $('appFit'), cur = APP.list.indexOf(c), alts = [];
-  if (R) for (const [x, i] of APP.list.map((x, i) => [x, i])) {
-    if (alts.length >= 2) break;
-    if (x !== c && x.fit && x.slides === 1 && x.complete !== false) { let ok = false; try { ok = x.fit(R); } catch (e) { ok = false; } if (ok) alts.push(i); }
-  }
-  const room = R ? `${Math.round(R.w)} × ${Math.round(R.h)} pt` : '';
-  const msg = R ? `Design ${cur + 1} (“${appName(c)}”) needs more room than this slide has free (${room} beside or below its text) to keep every text at ${TEMPLATE.minBody} pt or larger, so nothing was inserted.`
-    : 'This slide has no free space beside or below its text, so nothing was inserted and nothing on the slide was covered.';
-  box.innerHTML = `<div>${esc(msg)}${alts.length ? ' These designs show the same content and fit this space:' : R ? ' No other design fits this space at a readable size.' : ''}</div>` +
-    alts.map(i => `<button type="button" class="alt" data-i="${i}">Insert design ${i + 1} here: “${esc(appName(APP.list[i]))}”</button>`).join('') +
-    `<button type="button" data-new="1">Insert design ${cur + 1} on a new slide after this one</button>`;
-  box.hidden = false;
-  box.querySelectorAll('button').forEach(b => b.addEventListener('click', async () => {
-    if (b.dataset.new) { appSelect(cur); await appInsert({ newSlide: true }); } else { appSelect(+b.dataset.i); await appInsert(); }
-  }));
-  appSay(msg + (alts.length ? ` Design${alts.length > 1 ? 's' : ''} ${alts.map(i => i + 1).join(' and ')} fit${alts.length > 1 ? '' : 's'} here.` : ''), true);
-  APP.fitOffer = { cur, alts, room };
 }
 
 /* ---------- several slides and editing (step 5's panel) ---------- */
@@ -439,13 +435,13 @@ function galPublish(note, err) {
   clearTimeout(GAL.t);
   GAL.t = setTimeout(async () => {
     const items = APP.list.map((c, i) => ({ i, name: appName(c), category: c.category, edit: c.edit, slides: c.slides || 1, ai: !!(c.concept || c.engine === 'claude' || c.engine === 'napkin'), ...orchSource(c), svg: thumb(c.prims) }));
-    try { await api('/api/gallery', { k: galKey(), v: ++GAL.v, items, sel: APP.sel, note: GAL.note, err: GAL.err, busy: APP.busy }, 30000); }
+    try { await api('/api/gallery', { k: galKey(), v: ++GAL.v, items, sel: APP.sel, note: GAL.note, err: GAL.err, busy: APP.inserting }, 30000); }
     catch (e) { console.warn('The large gallery could not be updated', e); }
   }, 60);
 }
 async function appLarge() {
   if (!APP.list.length) return;
-  const url = location.origin + '/gallery-dialog.html?k=' + galKey();
+  const url = (window.AIVB_HERE || location.origin + '/') + 'gallery-dialog.html?k=' + galKey();   // 10.31: beside the panel (web or this PC)
   GAL.open = true; galPublish('');
   await new Promise(r => setTimeout(r, 150));          // the designs are on the host before the dialog asks for them
   const ui = typeof Office !== 'undefined' && Office.context && Office.context.ui;

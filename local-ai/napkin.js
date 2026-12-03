@@ -485,7 +485,19 @@ function makePanel(P) {
   /* Source points a plan left out become items of it, in their place (the panel draws every layout, so a step can go
      where it belongs; a full sequence keeps its flow). Returns the labels added. */
   function planComplete(plan, prep) {
-    const pts = prep.points || [], shown = plan.items.flatMap(i => [i.label, i.detail]).filter(Boolean).concat([plan.title]);
+    const pts = prep.points || [];
+    // 12/2026: the values the text gives ("Query Speedup: 3.2x") are drawn exactly as written, whatever Claude wrote
+    const norm = t => String(t || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+    pts.forEach(p => {
+      const ex = String(p.exact || '').trim();
+      if (!ex || ex.length > 40) return;
+      const it = plan.items.find(i => norm(i.label) === norm(p.label));
+      if (it && it.detail !== ex) it.detail = ex;
+    });
+    // Claude's own compositions write their texts themselves: one with a number the text does not have is left out
+    const nums = t => String(t || '').match(/\d+(?:[.,]\d+)*/g) || [], have = new Set(nums(prep.source || ''));
+    if (have.size && Array.isArray(plan.concepts)) plan.concepts = plan.concepts.filter(c => (c.elements || []).every(e => nums(e.text).every(n => have.has(n))));
+    const shown = plan.items.flatMap(i => [i.label, i.detail]).filter(Boolean).concat([plan.title]);
     const miss = accuracy(prep, shown, { heading: plan.title }).missing, add = pts.filter(p => miss.includes(p.label));
     if (!add.length) return [];
     const fullFlow = (plan.flow || []).length === plan.items.length;

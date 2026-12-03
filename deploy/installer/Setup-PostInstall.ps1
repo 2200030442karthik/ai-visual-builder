@@ -53,11 +53,15 @@ if ((Test-Path $py) -and (Test-Path $tabsPy)) {
     & $py $tabsPy install --src (Join-Path $AppDir 'addins') --data $DataDir | Out-File (Join-Path $DataDir 'addin-tabs.log') -Encoding utf8
 }
 
-# 2. Register in PowerPoint (WEF Developer sideloading)
+# 2. 12/2026: the ribbon comes from Microsoft 365 Centralized Deployment (the admin center deploys
+#    manifest-m365-central.xml with this same add-in Id). This PC registers nothing itself: an earlier installer's
+#    "developer" registration of the add-in is removed, so PowerPoint never has it twice (duplicate tabs, and
+#    presentations would record a developer add-in that other PCs cannot open).
 $Office = 'HKCU:\Software\Microsoft\Office\16.0'
 $WefKey = "$Office\WEF\Developer"
-if (-not (Test-Path $WefKey)) { New-Item -Path $WefKey -Force | Out-Null }
-New-ItemProperty -Path $WefKey -Name $ProductId -Value $ManifestXml -PropertyType String -Force | Out-Null
+if (Get-ItemProperty -Path $WefKey -Name $ProductId -ErrorAction SilentlyContinue) {
+    Remove-ItemProperty -Path $WefKey -Name $ProductId -ErrorAction SilentlyContinue
+}
 
 # Clean up older/conflicting registrations if present
 $oldVbaKey = "$Office\PowerPoint\AddIns\SLSD_AIVisualBuilder"
@@ -110,8 +114,8 @@ $policy = [ordered]@{
     mode = 'windows'
     allowed_users = @($me)
     napkin_max_per_day = 0
-    napkin_max_per_user_per_day = 30
-    claude_max_per_user_per_day = 30
+    napkin_max_per_user_per_day = 0
+    claude_max_per_user_per_day = 0
     template = $tpl
 }
 [IO.File]::WriteAllText($policyPath, ($policy | ConvertTo-Json -Depth 8), (New-Object Text.UTF8Encoding $false))

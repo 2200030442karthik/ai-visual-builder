@@ -513,7 +513,13 @@ function planConceptFamily(P, i) {
         const x = R.x + num(e.x) * sx, y = R.y + num(e.y) * sy, w = Math.max(1, num(e.w) * sx), h = Math.max(1, num(e.h) * sy), col = conceptCol(e.color);
         const size = Math.max(PLAN_DS, Math.min(48, Math.round(num(e.size) || PLAN_DS))), txt = planClean(e.text || ''), al = e.align === 'left' ? 'left' : 'center';
         if (e.kind === 'line') { out.push(seg(x, y, R.x + num(e.x2) * sx, R.y + num(e.y2) * sy, col || '#7F7F7F', 2.5)); continue; }
-        if (e.kind === 'object') { const D = Math.min(w, h); out.push(...comp(CMP[e.object] ? e.object : 'none', x + (w - D) / 2, y + (h - D) / 2, D, col && col !== '#FFFFFF' ? col : accent(0))); continue; }
+        if (e.kind === 'object') {
+          // 10.28.2: the point's own colour icon (the library's match for that point), the topic's for the hero;
+          // Claude's catalogue object only when no library icon is there
+          const it = e.item && (P0.items || []).find(q => q.id === String(e.item)), libKey = k => (/^L:/.test(String(k || '')) ? k : '');
+          const key = libKey(it && it.icon) || (!e.item ? libKey(P0.hero) : '') || (CMP[e.object] ? e.object : 'none'), D = Math.min(w, h);
+          out.push(...comp(key, x + (w - D) / 2, y + (h - D) / 2, D, col && col !== '#FFFFFF' ? col : accent(0))); continue;
+        }
         if (e.kind === 'text') { if (txt) out.push(label(x, y, w, Math.max(h, linesAt(txt, w * 0.95, size) * size * 1.2 + 8), txt, { size, bold: !!e.bold, color: INK, align: al, valign: 'top' })); continue; }
         out.push(box(GEO[e.shape] ? e.shape : 'roundRect', x, y, w, h, Object.assign({ fill: col || PANEL }, txt ? { text: txt, size, bold: !!e.bold, color: INK, align: al, valign: 'middle' } : {})));
       }
@@ -671,7 +677,7 @@ function planVariations(P, R, max, o) {
 }
 
 /* ---------- plans from what the providers return ---------- */
-const planClean = t => String(t == null ? '' : t).replace(/\s+/g, ' ').replace(/^\s*(?:\d{1,2}[.)]|[-•*])\s*/, '').replace(/\s*[:;,]\s*$/, '').trim();
+const planClean = t => String(t == null ? '' : t).replace(/\s+/g, ' ').replace(/^\s*(?:\d{1,2}[.)]\s+|[-•*]\s*)/, '').replace(/\s*[:;,]\s*$/, '').trim();
 /* Objects for the items: the catalogue's best match for the provider's hint and the item's own words, each object once. */
 function planIcons(items) {
   // 10.24: chosen for the whole set at once (gallery.js iconAssign): the strongest match anywhere first
@@ -697,10 +703,30 @@ function planFromClaude(raw) {
   items.forEach((it, i) => { if (ids.has(it.id)) it.id = it.id + '_' + i; ids.add(it.id); });
   const groups = (Array.isArray(raw && raw.groups) ? raw.groups : []).map(g => ({ id: String(g.id || ''), name: planClean(g.name), role: String(g.role || 'category') })).filter(g => g.id && g.name && items.some(i => i.group === g.id));
   items.forEach(it => { if (it.group && !groups.some(g => g.id === it.group)) { it.group = ''; problems.push(`group of "${it.label}" unknown`); } });
+  // 10.29: a "point" that is its group's own heading ("Internal Customers – Expectations" in the group "Internal Customers")
+  // is not a point: it is left out (the group's name is drawn as the heading)
+  const hn = t => String(t || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim(), esc = t => String(t).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  for (let k = items.length - 1; k >= 0; k--) {
+    const g = groups.find(x => x.id === items[k].group);
+    if (!g || items.filter(o => o.group === g.id).length < 2 || items[k].detail) continue;
+    const same = hn(items[k].label) === hn(g.name), sub = new RegExp('^\\s*' + esc(g.name.trim()) + '\\s*[–—:-]\\s*\\S', 'i').test(items[k].label);
+    if (same || sub) { problems.push(`"${items[k].label}" is the heading of its group`); ids.delete(items[k].id); items.splice(k, 1); }
+  }
+  // 12/2026: a point Claude listed twice ("Query Speedup" / "Query speedup") is one point - the first is kept
+  const seenLabel = new Set();
+  for (let k = 0; k < items.length; k++) {
+    const L = hn(items[k].label);
+    if (!seenLabel.has(L)) { seenLabel.add(L); continue; }
+    problems.push(`"${items[k].label}" was listed twice`); ids.delete(items[k].id); items.splice(k--, 1);
+  }
   const flow = [...new Set((Array.isArray(raw && raw.flow) ? raw.flow : []).map(String))].filter(id => ids.has(id));
   const layouts = (Array.isArray(raw && raw.layouts) ? raw.layouts : []).map(String).filter(k => PLAN_LAYOUTS[k]);
+  // 10.28.2: with the colour icon library (iconlib.js) Claude's object is a hint for the library's match (the point keeps a
+  // realistic colour icon); without the library, Claude's catalogue object as before
+  const lib = typeof ICONLIB !== 'undefined' && ICONLIB.ready;
+  if (lib) items.forEach(it => { if (it.pictorial) it.hint = [it.hint, String(it.pictorial).replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase()].filter(Boolean).join(' '); });
   planIcons(items);
-  items.forEach(it => { if (it.pictorial && CMP[it.pictorial] && !items.some(o => o !== it && o.icon === it.pictorial)) it.icon = it.pictorial; });   // Claude's object, when the catalogue has it
+  if (!lib) items.forEach(it => { if (it.pictorial && CMP[it.pictorial] && !items.some(o => o !== it && o.icon === it.pictorial)) it.icon = it.pictorial; });   // Claude's object, when the catalogue has it
   // Claude's own composition (zone grid): kept when every zone is on the grid and names known items
   let custom = null;
   const c = raw && raw.custom;
@@ -715,6 +741,12 @@ function planFromClaude(raw) {
   plan.headline = planClean(raw && raw.headline) || plan.title;
   plan.takeaway = planClean(raw && raw.takeaway).replace(/\.$/, '');
   plan.hero = raw && raw.hero && CMP[raw.hero] ? String(raw.hero) : '';
+  plan.short = planClean(raw && raw.short);
+  // 10.28.2: the topic's picture from the colour icon library (Claude's object as a hint), like every point's
+  if (lib && typeof iconLibBest === 'function') {
+    const h = iconLibBest([plan.short, plan.title, String(raw && raw.hero || '').replace(/([a-z])([A-Z])/g, '$1 $2')].filter(Boolean).join(' '), plan.hero ? null : 'layers');
+    if (h) plan.hero = h;
+  }
   // 10.15: labelled sections ("What you learn" / "Best for") as Claude grouped them: drawn under their names
   plan.short = planClean(raw && raw.short);
   // 10.16: Claude's own compositions ("concepts"): drawn as native shapes by planRender under the keys ai:0 .. ai:3
@@ -862,7 +894,8 @@ function planChunked(P, items, R, o) {
   for (let k = Math.max(1, o.min || 1); k <= Math.min(6, items.length); k++) {
     let at = o.start || 0;
     const parts = planChunks(items, k).map((c, j) => {
-      const name = o.seq && k > 1 ? `${o.name ? o.name + ', ' : ''}steps ${at + 1}${c.length > 1 ? '-' + (at + c.length) : ''}` : k > 1 ? `${o.name ? o.name + ' ' : ''}(${j + 1} of ${k})` : (o.name || '');
+      // 10.29: a part's slide number ("(1 of 2)") is never drawn in the visual (it read as "Customers: (1 of 2)" in a hub)
+      const name = o.seq && k > 1 ? `${o.name ? o.name + ', ' : ''}steps ${at + 1}${c.length > 1 ? '-' + (at + c.length) : ''}` : (o.name || '');
       const q = planPart(P, c, { relation: o.relation, start: o.seq ? at : 0, name, layouts: o.seq ? PLAN_SEQ_FIRST : null });
       at += c.length;
       return q;

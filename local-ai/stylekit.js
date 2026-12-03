@@ -9,7 +9,7 @@
    Every change works on what is selected in PowerPoint (groups are opened), so PowerPoint's own Undo (Ctrl+Z) takes it
    back. Loaded after studio.js. */
 (() => {
-  const SK = { target: 'fill', colour: null, style: 'flat', busy: false };
+  const SK = { target: 'fill', colour: null, style: 'color', busy: false };   // 10.28.2: multicolour icons by default
   window.AIVB_ICON_STYLE = () => SK.style;
   const esc2 = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
   const pane = document.getElementById('stPane_edit');
@@ -33,7 +33,7 @@
       <button type="button" id="skBold">Bold on / off</button></div>
     <div class="sksub">Replace the selected icon</div>
     <div class="skrow"><input type="text" id="skIconDesc" placeholder="Describe it: car with sensors, handshake, rocket…" style="flex:1;min-width:0">
-      <select id="skIconStyle" aria-label="Icon style"><option value="flat">Flat</option><option value="3d">3D</option><option value="3dpic">3D picture</option></select>
+      <select id="skIconStyle" aria-label="Icon style"><option value="color" selected>Colour</option><option value="flat">Flat</option><option value="3d">3D</option><option value="3dpic">3D picture</option></select>
       <button type="button" id="skIconGo" class="skgo">Design icon</button></div>
     <div id="skIconPicks" class="aiIconLib"></div>
     <div id="skNote" class="small"></div>`;
@@ -180,7 +180,7 @@
       want.forEach(w => { if (it.slug === w) v += 5; else if (s.includes(w)) v += 3; else if (k.includes(w)) v += 1; }); return v; };
     return L.map(it => [it, sc(it)]).filter(x => x[1] > 0).sort((a, b) => b[1] - a[1]).slice(0, n).map(x => x[0]);
   }
-  const pick3d = it => `<button type="button" class="iconPick pic3d" data-slug="${esc2(it.dir + '/' + it.slug)}" data-name="${esc2(it.name)}" title="${esc2(it.name)} (3D picture, ${esc2(it.src)})"><img src="/assets/${esc2(it.dir)}/${esc2(it.slug)}.png" alt="" width="36" height="36" loading="lazy"><span>${esc2(it.name)}</span></button>`;
+  const pick3d = it => `<button type="button" class="iconPick pic3d" data-slug="${esc2(it.dir + '/' + it.slug)}" data-name="${esc2(it.name)}" title="${esc2(it.name)} (3D picture, ${esc2(it.src)})"><img src="${(window.AIVB_HERE || '/')}assets/${esc2(it.dir)}/${esc2(it.slug)}.png" alt="" width="36" height="36" loading="lazy"><span>${esc2(it.name)}</span></button>`;
   const b64of = async url => { const blob = await (await fetch(url)).blob(); return await new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1]); r.onerror = rej; r.readAsDataURL(blob); }); };
   async function replacePicture(slug, label) {
     await run(`Icon replaced by the 3D picture “${label}”.`, async context => {
@@ -210,7 +210,10 @@
     }
     if (!desc) { note('Describe the icon first.', true); return; }
     // 10.27: the icon library's best matches first (iconlib.js, 5,700 icons from the team's asset share), then the catalogue's
-    const seen = new Set(), lib = typeof ICONLIB !== 'undefined' && ICONLIB.ready ? iconCandidates(desc, '').slice(0, 12).map(c => ({ key: iconKeyOf(c.i), name: ICONLIB.icons[c.i].name.replace(/^(logos|simple)-/, '').replace(/-/g, ' ') })) : [];
+    // 10.28: each match as its colour picture(s), each picture once
+    const seen = new Set(), libSeen = new Set(), lib = typeof ICONLIB !== 'undefined' && ICONLIB.ready
+      ? iconCandidates(desc, '').slice(0, 12).flatMap(c => iconViews(c.i).slice(0, 2)).filter(i => !libSeen.has(i) && libSeen.add(i)).slice(0, 14)
+        .map(i => ({ key: iconKeyOf(i), name: ICONLIB.icons[i].name.replace(/^(logos|simple|fl|fe|fc)-/, '').replace(/-/g, ' ') })) : [];
     const found = lib.concat(conceptScores(desc, '').filter(x => CMP[x.key] && !seen.has(x.key) && seen.add(x.key)).slice(0, lib.length ? 2 : 5));
     const pick = (key, name) => `<button type="button" class="iconPick" data-key="${esc2(key)}" data-name="${esc2(name)}" title="${esc2(name)}">${thumbOf(key)}<span>${esc2(name)}</span></button>`;
     picks.innerHTML = (found.length ? '<div class="iconSrc">Icon library <span class="badge src builtin">Built-in</span></div>' + found.map(x => pick(x.key, x.name)).join('') : '');
@@ -218,7 +221,7 @@
     const p3 = await find3d(desc, 6);
     if (p3.length) picks.insertAdjacentHTML('beforeend', '<div class="iconSrc">3D pictures <span class="badge src builtin">3dicons · Fluent 3D</span></div>' + p3.map(pick3d).join(''));
     wire();
-    note(`Asking Claude for a ${SK.style === '3d' ? '3D' : 'flat'} “${desc}” icon…`);
+    note(`Asking Claude for a ${SK.style === '3d' ? '3D' : SK.style === 'color' ? 'multicolour' : 'flat'} “${desc}” icon…`);
     try {
       const res = await api('/api/claude/icon', { description: desc, style: SK.style }, 90000);
       if (!res || !res.ok || !res.icon) { note(found.length ? `${lib.length} matching library icons are shown above: select the icon to replace on the slide, then click one.` + (res && res.reason ? ` (A new drawing by Claude is not available: ${res.reason}.)` : '') : ((res && res.error) || 'Claude could not design it.'), !found.length); return; }

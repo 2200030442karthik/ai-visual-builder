@@ -81,50 +81,32 @@
 
   /* ---------- the page ---------- */
   function build() {
-    document.title = 'SL Editor';
+    document.title = 'AI SL Smart Design';
     if (DEV) return;      // the developer mode keeps the original page (its version line included)
     const h1 = document.querySelector('h1');
-    // 10.26: no tab bar - each ribbon button opens its own tool (SL Editor / AI SL Smart Design, SL Design, SL Animation)
-    if (h1) h1.innerHTML = `<i class="sled-logo">${LOGO}</i><b class="sled-name">SL Editor<small id="sledMode">AI SL Smart Design</small></b>` +
+    // 10.26: no tab bar - each ribbon button opens its own tool (AI SL Smart Design, SL Design, SL Animation)
+    if (h1) h1.innerHTML = `<i class="sled-logo">${LOGO}</i><b class="sled-name">AI SL Smart Design<small id="sledMode">AI infographics &amp; templates</small></b>` +
       `<button type="button" id="sledBack" class="sled-back" hidden title="Back to AI SL Smart Design">AI SL Smart Design ›</button>`;
     document.body.classList.add('sled');
     const mk = (id, html) => { const d = document.createElement('div'); d.id = id; d.className = 'sled-pane'; d.hidden = true; d.innerHTML = html; document.body.insertBefore(d, document.querySelector('footer')); wire(d); return d; };
-    // 10.26: SL Design and SL Animation are the add-in's own ribbon tabs again, locked until access is given (features.py)
+    // Single activation key: SL Design and SL Animation are unlocked together with AI SL Smart Design
     const acc = mk('sledAccess', `<section class="sled-card sled-access">
-        <div class="sled-lock" id="sledLockIc">🔒</div>
+        <div class="sled-lock" id="sledLockIc">✅</div>
         <h3 id="sledAccTitle">SL Design and SL Animation</h3>
         <p class="sled-note" id="sledAccText">Checking your access…</p>
-        <div id="sledAccForm" hidden>
-          <label class="sled-key">Access key<input id="sledKey" type="text" autocomplete="off" spellcheck="false" placeholder="SLDA-XXXXX-XXXXX-XXXXX-XXXXX" maxlength="40"></label>
-          <button type="button" class="sled-primary" id="sledKeyGo">Activate SL Design and SL Animation</button>
-          <p class="sled-note">This is a separate key from your AI SL Smart Design activation key. Ask your administrator for it.</p>
-        </div>
         <div class="sled-status" id="sledAccMsg" role="status" aria-live="polite" hidden></div>
       </section>
-      <section class="sled-card"><h3>Where are the tools?</h3><p class="sled-note">In the ribbon, on the <b>SL Design</b> and <b>SL Animation</b> tabs next to SL Editor. Until access is given they are visible but greyed out.</p></section>`);
-    const say = (m, k) => { const s = $('sledAccMsg'); s.textContent = m; s.className = 'sled-status ' + (k || ''); s.hidden = !m; };
+      <section class="sled-card"><h3>Where are the tools?</h3><p class="sled-note">In the ribbon, on the <b>SL Design</b> and <b>SL Animation</b> tabs next to AI SL Smart Design. One activation key unlocks all three tabs.</p></section>`);
     async function access() {
-      const j = await fetch('/api/features', { headers: H, cache: 'no-store' }).then(r => r.json()).catch(() => null);
-      const on = !!(j && j.ok);
+      const j = await fetch('/api/activation', { headers: H, cache: 'no-store' }).then(r => r.json()).catch(() => null);
+      const on = !j ? false : (!j.required || !!j.ok);
       $('sledLockIc').textContent = on ? '✅' : '🔒';
       $('sledAccTitle').textContent = on ? 'SL Design and SL Animation are active' : 'SL Design and SL Animation are locked';
-      $('sledAccText').textContent = !j ? 'The SL Editor service is not answering.' : on ? `Use them on the SL Design and SL Animation tabs in the ribbon.${j.expires ? ` Access until ${j.expires}.` : ''}`
-        : j.reason === 'not-in-package' ? j.message : (j.reason && j.reason !== 'not-activated' ? j.message + ' ' : '') + 'Enter the access key from your administrator to use them.';
-      $('sledAccForm').hidden = on || !j || j.reason === 'not-in-package';
+      $('sledAccText').textContent = !j ? 'The AI SL Smart Design service is not answering.'
+        : on ? `Use them on the SL Design and SL Animation tabs in the ribbon.${j.expires ? ` Access until ${j.expires}.` : ''}`
+        : (j.message || 'Activate AI SL Smart Design with your activation key to use all three tabs.');
+      if (!on && typeof window.aivbGateCheck === 'function') window.aivbGateCheck();
     }
-    $('sledKeyGo').addEventListener('click', async () => {
-      const key = $('sledKey').value.trim();
-      if (!key) { say('Enter the access key first.', 'bad'); return; }
-      $('sledKeyGo').classList.add('busy'); say('Checking the key…', '');
-      try {
-        const r = await fetch('/api/features/activate', { method: 'POST', headers: Object.assign({ 'Content-Type': 'application/json' }, H), body: JSON.stringify({ key }) });
-        const j = await r.json().catch(() => ({}));
-        if (!r.ok || !j.ok) { say(j.message || j.error || 'The key was not accepted.', 'bad'); return; }
-        $('sledKey').value = '';
-        say(j.live ? 'Activated. The SL Design and SL Animation tabs work now.' : 'Activated. Close and reopen PowerPoint once to use the SL Design and SL Animation tabs.', 'ok');
-        await access();
-      } finally { $('sledKeyGo').classList.remove('busy'); }
-    });
     acc.__refresh = access;
     // the SL Smart Design tools, under the AI visuals
     const tools = document.createElement('details'); tools.className = 'panel sled-tools'; tools.id = 'sledTools';

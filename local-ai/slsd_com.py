@@ -10,6 +10,7 @@ Standard library only (ctypes IDispatch late binding): no pywin32, and no PowerS
 nothing here looks like a script launched from Office. Windows only.
 """
 import ctypes
+import os
 import sys
 import time
 
@@ -271,7 +272,7 @@ def loaded_addins(app):
     return out
 
 
-def set_addin_loaded(name, on, progid='PowerPoint.Application'):
+def set_addin_loaded(name, on, progid='PowerPoint.Application', path=None):
     """10.26: unloads or loads one VBA add-in of the running PowerPoint (SL Design and SL Animation access swaps the
     file while it is unloaded). False when PowerPoint is not running or does not list it."""
     init = init_thread()
@@ -286,6 +287,10 @@ def set_addin_loaded(name, on, progid='PowerPoint.Application'):
                     if str(a.get('Name') or '').lower() == name.lower():
                         a.put('Loaded', bool(on))
                         return True
+            if on and path and os.path.exists(path):
+                with ais.call('Add', path) as a:
+                    a.put('Loaded', True)
+                return True
         return False
     finally:
         done_thread(init)

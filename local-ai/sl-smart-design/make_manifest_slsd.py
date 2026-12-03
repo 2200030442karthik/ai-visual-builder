@@ -9,10 +9,11 @@ import os, re, sys
 from xml.sax.saxutils import escape
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..'))
-ID, VERSION, BASE = '08d15d9d-8629-4583-b67d-5f80143dde6d', '10.26.0.0', 'https://localhost:44317'
+ID, VERSION, BASE = '08d15d9d-8629-4583-b67d-5f80143dde6d', '10.30.0.0', 'https://localhost:44317'
 # Office caches add-in images by URL (and showed generic icons while the host sent Cache-Control: no-store, 16 Nov):
 # the icons are versioned so Office fetches them afresh. Change ICONS when an icon changes.
 ICONS = BASE + '/assets/v4'
+APP_ICONS = ''      # --app-icons: where the two app icons are when the panel's own address is not public
 
 # group id, label, group icon, [(control id, label, tooltip, icon, 'pane' | 'fn', function)]
 GROUPS = [
@@ -37,7 +38,7 @@ GROUPS = [
     # 10.26: SL Design and SL Animation are the SL_Audomation add-in's own tabs again, locked until access is given;
     # this button opens the access page (features.py)
     ('SLED.Access', 'SL Design & Animation', 'sldesign', [
-        ('SLED.OpenDesign', 'SL Design & Animation', 'Access to the SL Design and SL Animation tabs: enter the access key from your administrator.', 'sldesign', 'fn', 'sledOpenDesign')]),
+        ('SLED.OpenDesign', 'SL Design & Animation', 'The SL Design and SL Animation tabs: unlocked with your AI SL Smart Design activation key.', 'sldesign', 'fn', 'sledOpenDesign')]),
 ]
 
 HEAD = '''<?xml version="1.0" encoding="UTF-8"?>
@@ -51,12 +52,12 @@ HEAD = '''<?xml version="1.0" encoding="UTF-8"?>
   <Version>@VERSION@</Version>
   <ProviderName>Simplilearn</ProviderName>
   <DefaultLocale>en-US</DefaultLocale>
-  <DisplayName DefaultValue="SL Editor"/>
-  <Description DefaultValue="SL Editor: AI SL Smart Design (AI infographics, editing, SL Smart Design templates), SL Design and SL Animation in one add-in."/>
+  <DisplayName DefaultValue="AI SL Smart Design"/>
+  <Description DefaultValue="AI SL Smart Design: AI infographics, editing, SL Smart Design templates, SL Design and SL Animation in one add-in."/>
   <IconUrl DefaultValue="@ICONS@/icon-32.png"/>
   <HighResolutionIconUrl DefaultValue="@ICONS@/icon-64.png"/>
   <SupportUrl DefaultValue="https://2200030442karthik.github.io/ai-visual-builder/"/>
-  <AppDomains><AppDomain>@BASE@</AppDomain></AppDomains>
+  <AppDomains><AppDomain>@ORIGIN@</AppDomain></AppDomains>
   <Hosts><Host Name="Presentation"/></Hosts>
   <Requirements><Sets DefaultMinVersion="1.1"><Set Name="PowerPointApi" MinVersion="1.5"/><Set Name="SharedRuntime" MinVersion="1.1"/></Sets></Requirements>
   <DefaultSettings><SourceLocation DefaultValue="@BASE@/v10.html"/></DefaultSettings>
@@ -97,9 +98,9 @@ def rid(cid, kind):
 
 def build():
     images = {}
-    short = {'Tab.Label': 'SL Editor', 'GetStarted.Title': 'SL Editor is ready'}
-    long_ = {'GetStarted.Description': 'Home > SL Editor opens the panel: AI SL Smart Design, SL Design and SL Animation. '
-                                       'If it does not load, run "Restart AI SL Smart Design" from the Start menu.'}
+    short = {'Tab.Label': 'AI SL Smart Design', 'GetStarted.Title': 'AI SL Smart Design is ready'}
+    long_ = {'GetStarted.Description': 'Home > AI SL Smart Design opens the panel: AI SL Smart Design, SL Design and SL Animation. '
+                                       'If it does not load, sign out of Windows and back in (the AI SL Smart Design service starts at sign-in), or run AI-SL-Smart-Design-Setup.exe again.'}
 
     def icon(name, ind):
         out = [f'{ind}<Icon>']
@@ -126,9 +127,9 @@ def build():
             tab.append('                </Control>')
         tab.append('              </Group>')
     tab += ['              <Label resid="Tab.Label"/>', '            </CustomTab>']
-    short['Group.AISLSD.Label'] = 'SL Editor'
-    short['SLEDHome.Label'] = 'SL Editor'
-    long_['SLEDHome.Tip'] = 'Open SL Editor: AI SL Smart Design (AI infographics, editing and the SL Smart Design tools).'
+    short['Group.AISLSD.Label'] = 'AI SL Smart Design'
+    short['SLEDHome.Label'] = 'AI SL Smart Design'
+    long_['SLEDHome.Tip'] = 'Open AI SL Smart Design: AI infographics, editing, SL Smart Design tools, SL Design and SL Animation.'
     tab += [
         '            <OfficeTab id="TabHome">',
         '              <Group id="AISLSD.HomeGroup">',
@@ -161,11 +162,15 @@ def build():
         '            </OfficeTab>',
         '          </ExtensionPoint>'
     ]
+    # 12/2026: the schema wants the Office tab (Home) before the custom tab - the Microsoft 365 admin center rejected the
+    # manifest with "invalid child element 'OfficeTab' ... expected 'CustomTab'"
+    i0, i1 = tab.index('            <CustomTab id="AISLSD.Tab">'), tab.index('            <OfficeTab id="TabHome">')
+    tab = tab[:i0] + tab[i1:-1] + tab[i0:i1] + tab[-1:]
 
     def res(tag, item, d):
         return [f'      <bt:{tag}>'] + [f'        <bt:{item} id="{k}" DefaultValue="{escape(v, {chr(34): "&quot;"})}"/>' for k, v in d.items()] + [f'      </bt:{tag}>']
     urls = {'Taskpane.Url': f'{BASE}/v10.html', 'GetStarted.LearnMoreUrl': f'{BASE}/v10.html'}
-    head = HEAD.replace('@ID@', ID).replace('@VERSION@', VERSION).replace('@ICONS@', ICONS).replace('@BASE@', BASE)
+    head = HEAD.replace('@ID@', ID).replace('@VERSION@', VERSION).replace('@ICONS@/icon-', (APP_ICONS or ICONS) + '/icon-').replace('@ICONS@', ICONS).replace('@ORIGIN@', re.match(r'https://[^/]+', BASE).group(0)).replace('@BASE@', BASE)
     body = res('Images', 'Image', images) + res('Urls', 'Url', urls) + res('ShortStrings', 'String', short) + res('LongStrings', 'String', long_)
     return head + '\n'.join(tab) + '\n' + MIDDLE + '\n'.join(body) + '\n' + TAIL
 
@@ -175,17 +180,21 @@ def main():
                    own port; a central HTTPS host for Microsoft 365 Centralized Deployment would be named here)
        --id GUID   the add-in Id (the installed product's own; default: the development Id)
        --out FILE  where to write (default: manifest-slsd.xml in the repository root)"""
-    global BASE, ICONS, ID
+    global BASE, ICONS, ID, APP_ICONS
     a = sys.argv[1:]
+    if '--app-icons' in a:  # 12/2026: the two app icons (IconUrl, HighResolutionIconUrl) on a public HTTPS address - the
+        APP_ICONS = a[a.index('--app-icons') + 1].rstrip('/')    # Microsoft 365 admin center downloads them when it checks the manifest
     if '--id' in a:       # the installed product has its own add-in Id (the development registration keeps 08d15d9d-...)
         ID = a[a.index('--id') + 1]
         if not re.fullmatch(r'[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}', ID):
             raise SystemExit('--id must be a GUID in lower case.')
     if '--base' in a:
         BASE = a[a.index('--base') + 1].rstrip('/')
-        if not re.fullmatch(r'https://[A-Za-z0-9.-]+(:(\d{2,5}|__PORT__))?', BASE):
+        if not re.fullmatch(r'https://[A-Za-z0-9.-]+(:(\d{2,5}|__PORT__))?(/[A-Za-z0-9._~-]+)*', BASE):
             raise SystemExit('--base must be an https:// address (Office loads add-ins only over HTTPS).')
-        ICONS = BASE + '/assets/v4'
+        # this PC's service maps /assets/v4/ to the icons (a versioned address, so Office fetches new icons); a web host
+        # (10.31: GitHub Pages for Microsoft 365 Centralized Deployment) has the files as they are, under assets/
+        ICONS = BASE + ('/assets/v4' if re.match(r'https://(localhost|127\.0\.0\.1)[:/]', BASE + '/') else '/assets')
     out = a[a.index('--out') + 1] if '--out' in a else os.path.join(ROOT, 'manifest-slsd.xml')
     with open(out, 'w', encoding='utf-8', newline='\n') as f:
         f.write(build())

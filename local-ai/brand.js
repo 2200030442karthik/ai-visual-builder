@@ -50,7 +50,7 @@ const readableOn = fill => fill && luminance(fill) <= 0.22 ? '#FFFFFF' : BRAND.i
    the first word, acronyms (AI, SEO), words with inner capitals or digits (ChatGPT, IaaS, H2O), and every word the
    source text itself capitalises in mid-sentence (names: Python, Kubernetes, TikTok) - see brandSource. A text that is
    not Title Case (a sentence, a single word) is not changed. */
-BRAND.headPt = 24;
+BRAND.headPt = BRAND.minPt;
 let BRAND_KEEP = new Set();
 function brandSource(text) {
   const keep = new Set();
@@ -82,7 +82,7 @@ function brandPrim(p, stats) {
   const q = Object.assign({}, p);
   if (q.t === 'table') {
     q.cells = (q.cells || []).map(c => brandPrim(c, stats)).filter(Boolean);
-    if (q.size < BRAND.minPt) { q.size = BRAND.minPt; stats.raised++; }
+    if (q.size !== BRAND.minPt) { q.size = BRAND.minPt; stats.sized = (stats.sized | 0) + 1; }
     return q;
   }
   if (q.t === 'image') return q;                       // pictures are made in the standard where they are made
@@ -109,7 +109,7 @@ function brandPrim(p, stats) {
     q.font = BRAND.font;
     // 10.19: LVC type scale - headings 24 pt, everything else 22 pt (never larger, never in between)
     // only ever down (a layout measured at its size never overflows): above 24 -> 24, between 22 and 24 -> 22
-    if (q.size > BRAND.minPt && q.size !== BRAND.headPt) { q.size = q.size > BRAND.headPt ? BRAND.headPt : BRAND.minPt; stats.sized = (stats.sized | 0) + 1; }
+    if (q.size > BRAND.minPt) { q.size = BRAND.minPt; stats.sized = (stats.sized | 0) + 1; }
     // sentence case is applied to the plan's labels where the plan is made (napkin.js planFromPrep, sections.js
     // sectionsPlan), so every layout and every content check sees the same words; exact values are never changed
     if (!(q.size >= BRAND.minPt)) {
