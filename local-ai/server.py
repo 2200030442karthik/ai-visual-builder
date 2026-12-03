@@ -1226,6 +1226,19 @@ def slsd_tab_loop():
         time.sleep(15)
 
 
+def activation_watch():
+    """12/2026: the activation is checked by the service itself - at start and every minute - so after a (re)install
+    the SL Design and SL Animation tabs are unlocked (the real SL_Audomation put in place of the locked copy the
+    installer writes) without anyone opening the panel; a withdrawn or expired key locks them again the same way."""
+    time.sleep(3)
+    while True:
+        try:
+            activation_state(force=True)
+        except Exception as e:      # never stops the service
+            log(f'activation check: {type(e).__name__}')
+        time.sleep(60)
+
+
 def main():
     global SCHEME
     plain = '--http' in sys.argv or HOSTED
@@ -1253,6 +1266,8 @@ def main():
         srv.socket = ctx.wrap_socket(srv.socket, server_side=True, do_handshake_on_connect=False)
     if not HOSTED and not TEST_NO_PAID:    # expired, withdrawn or copied access: the locked copy back; access given: the real add-in
         threading.Thread(target=features_state, kwargs={'clean': True}, daemon=True, name='features').start()
+    if ACTIVATION and not TEST_NO_PAID:
+        threading.Thread(target=activation_watch, daemon=True, name='activation').start()
     if os.environ.get('AIVB_SLSD_UNIFY') == '1' and not HOSTED and sys.platform == 'win32':
         threading.Thread(target=slsd_tab_loop, daemon=True, name='slsd-tab').start()
     log(f'AI Visual Builder {VERSION} on ' + (f'port {PORT} (hosted for {", ".join(sorted(ALLOWED_HOSTS))})' if HOSTED else f'{SCHEME}://localhost:{PORT}/') + '  (Ctrl+C to stop)')
