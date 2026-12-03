@@ -69,8 +69,9 @@ Write-Host 'Making the Mac installer...' -ForegroundColor Yellow
 if ($LASTEXITCODE -ne 0) { throw 'The Mac installer was not made.' }
 
 # 5. 12/2026: the manifest the Microsoft 365 admin center deploys (Settings > Integrated apps > Upload custom apps):
-#    the installed product's add-in Id, the panel on https://localhost:44317. Upload it again whenever its Version changes.
-& python -I (Join-Path $Root 'local-ai\sl-smart-design\make_manifest_slsd.py') --id '2f01d600-c9ec-4d94-ade9-69b8b6f0bfa7' --out (Join-Path $Root 'Dist_Installer\manifest-m365-central.xml')
+#    the installed product's add-in Id, the panel on GitHub Pages (the admin center refuses localhost; deploy\Publish-Panel.ps1
+#    publishes the panel). IT uploads it once; upload again only when the ribbon (and so its Version) changes.
+& python -I (Join-Path $Root 'local-ai\sl-smart-design\make_manifest_slsd.py') --id '2f01d600-c9ec-4d94-ade9-69b8b6f0bfa7' --base 'https://2200030442karthik.github.io/ai-visual-builder/local-ai' --out (Join-Path $Root 'Dist_Installer\manifest-m365-central.xml')
 if ($LASTEXITCODE -ne 0) { throw 'manifest-m365-central.xml was not written.' }
 
 $OutExe = Join-Path $Root 'Dist_Installer\AI-SL-Smart-Design-Setup.exe'
