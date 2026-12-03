@@ -651,7 +651,7 @@ function orchConceptDesigns(key, plan) {
     if (!r.ok) { orchNote(`${key} concept "${c.name}" not offered: ${r.why}`); return; }
     const cat = orchCategory(c.name + ' ' + c.idea);
     out.push({ id: `${key}:c:${i}:${hashText(JSON.stringify(c.elements)).slice(0, 10)}`, engine: key, own: true, title: c.name, family: 'ai-concept-' + i,
-      category: cat === 'Infographic' ? 'AI concept' : cat, prims: r.prims, edit: 'full', complete: true, slides: 1, rich: true, base: 76, concept: true,   // 10.24: Claude's reading in the premium layouts ranks above its freehand compositions   // 10.17: above the built-in scenes (base up to 82)
+      category: cat === 'Infographic' ? 'AI concept' : cat, prims: r.prims, edit: 'full', complete: true, slides: 1, rich: true, base: 118, concept: true,   // Claude's own compositions rank high with the Claude badge
       why: 'designed by AI' + (c.idea ? ': ' + c.idea : '') + ' - drawn as editable shapes',
       fit: orchFits(orchPlanBuild(plan, 'ai:' + i, r.style, 'full')),
       insert: async () => { ST.designs = [{ r, plan, full: plan, density: 'full', from: 'AI design' }]; ST.sel = 0; const L0 = state.lastInsert; await insertDesign(); return !!state.lastInsert && state.lastInsert !== L0; } });
@@ -673,7 +673,7 @@ function orchRefDesigns(key, plan) {
     if (!r.ok) r = planRender(Ps, k.replace(/_[mc]$/, s => (s === '_m' ? '_c' : '_m')), R);
     if (!r.ok) return;
     out.push({ id: `${key}:ref:${r.key}`, engine: key, ref: L.key, lib: 'ref:' + L.key, title: r.name, family: r.key + ':0', category: 'Reference: ' + L.name,
-      prims: r.prims, edit: 'full', complete: d.density === 'full', slides: 1, rich: true, base: 112 + (L.boost || (L.lesson2 ? 6 : 0)) - (d.density === 'names' ? 6 : 0),
+      prims: r.prims, edit: 'full', complete: d.density === 'full', slides: 1, rich: true, base: 105 + (L.boost || (L.lesson2 ? 6 : 0)) - (d.density === 'names' ? 6 : 0),
       why: 'Claude read the text (points, order, groups, icons); drawn in a reference layout as editable shapes', points: P.items.map(i => [i.label, i.icon]),
       fit: orchFits(orchPlanBuild(plan, r.key, r.style, d.density)), src: { plan: P, full: plan, density: d.density, from: 'AI design', key: r.key },
       insert: async () => { ST.designs = [{ r, plan: P, full: plan, density: d.density, from: 'AI design' }]; ST.sel = 0; const L0 = state.lastInsert; await insertDesign(); return !!state.lastInsert && state.lastInsert !== L0; } });
@@ -686,7 +686,7 @@ function orchPlanDesigns(key, plan) {
   return planMoreDesigns(d.plan, R, seen, 12).map(r => ({ id: `${key}:p:${planDesignKey(r)}`, engine: key, title: r.name, family: r.family, category: orchCategory(r.family + ' ' + r.key),
     // 10.16: above the built-in suggestions (base 70): where the AI's plan and the built-in analysis give the same picture,
     // the look-alike check keeps the AI-designed one
-    prims: r.prims, edit: 'full', complete: d.density === 'full', slides: 1, rich: true, base: 72 + orchPackBonus(r.key) + orchAppeal(r.key) + orchRelevance(r.key, d.plan) - (d.density === 'names' ? 6 : 0), why: 'designed with AI, drawn as editable shapes',
+    prims: r.prims, edit: 'full', complete: d.density === 'full', slides: 1, rich: true, base: 66 + orchPackBonus(r.key) + orchAppeal(r.key) + orchRelevance(r.key, d.plan) - (d.density === 'names' ? 6 : 0), why: 'designed with AI, drawn as editable shapes',
     fit: orchFits(orchPlanBuild(plan, r.key, r.style, d.density)), src: { plan: d.plan, full: plan, density: d.density, from: 'AI design', key: r.key },
     insert: async () => { ST.designs = [{ r, plan: d.plan, full: plan, density: d.density, from: 'AI design' }]; ST.sel = 0; const L0 = state.lastInsert; await insertDesign(); return !!state.lastInsert && state.lastInsert !== L0; } }));
 }
@@ -732,7 +732,21 @@ async function orchIconPick(plan, hash) {
     }
     if (!names) return;
     // 10.28: Claude names the meaning (an outline icon); the point gets that icon's colour picture, each picture once
-    const used = new Set(), seen = new Set();
-    names.forEach((n, i) => { const it = plan.items[i]; if (!it || !n || !ICONLIB.byName.has(n) || seen.has(n)) return; seen.add(n); const k = iconPictureKey(n, used); if (k) it.icon = k; });
+    const used = new Set();
+    names.forEach((n, i) => { const it = plan.items[i]; if (!it || !n || !ICONLIB.byName.has(n)) return; const k = iconPictureKey(n, used); if (k) it.icon = k; });
+    // Ensure no two items share the same base icon even if some items were not in `names`
+    const itemSeen = new Set();
+    plan.items.forEach(it => {
+      if (!it || !it.icon) return;
+      const base = String(it.icon).replace(/^L:/, '').replace(/^(?:logos|simple)-/, '');
+      if (itemSeen.has(base)) {
+        const alt = iconPictureKey('sparkles', used);
+        if (alt) it.icon = alt;
+      } else {
+        itemSeen.add(base);
+        const idx = ICONLIB.byName.get(String(it.icon).replace(/^L:/, ''));
+        if (idx != null) { used.add(idx); iconViews(idx).forEach(j => used.add(j)); }
+      }
+    });
   } catch (e) { orchNote('icon choice failed: ' + errText(e)); }
 }

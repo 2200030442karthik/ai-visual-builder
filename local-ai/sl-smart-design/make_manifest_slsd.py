@@ -9,7 +9,7 @@ import os, re, sys
 from xml.sax.saxutils import escape
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..'))
-ID, VERSION, BASE = '08d15d9d-8629-4583-b67d-5f80143dde6d', '10.26.0.0', 'https://localhost:44317'
+ID, VERSION, BASE = '08d15d9d-8629-4583-b67d-5f80143dde6d', '10.30.0.0', 'https://localhost:44317'
 # Office caches add-in images by URL (and showed generic icons while the host sent Cache-Control: no-store, 16 Nov):
 # the icons are versioned so Office fetches them afresh. Change ICONS when an icon changes.
 ICONS = BASE + '/assets/v4'
@@ -37,7 +37,7 @@ GROUPS = [
     # 10.26: SL Design and SL Animation are the SL_Audomation add-in's own tabs again, locked until access is given;
     # this button opens the access page (features.py)
     ('SLED.Access', 'SL Design & Animation', 'sldesign', [
-        ('SLED.OpenDesign', 'SL Design & Animation', 'Access to the SL Design and SL Animation tabs: enter the access key from your administrator.', 'sldesign', 'fn', 'sledOpenDesign')]),
+        ('SLED.OpenDesign', 'SL Design & Animation', 'The SL Design and SL Animation tabs: unlocked with your AI SL Smart Design activation key.', 'sldesign', 'fn', 'sledOpenDesign')]),
 ]
 
 HEAD = '''<?xml version="1.0" encoding="UTF-8"?>
@@ -51,8 +51,8 @@ HEAD = '''<?xml version="1.0" encoding="UTF-8"?>
   <Version>@VERSION@</Version>
   <ProviderName>Simplilearn</ProviderName>
   <DefaultLocale>en-US</DefaultLocale>
-  <DisplayName DefaultValue="SL Editor"/>
-  <Description DefaultValue="SL Editor: AI SL Smart Design (AI infographics, editing, SL Smart Design templates), SL Design and SL Animation in one add-in."/>
+  <DisplayName DefaultValue="AI SL Smart Design"/>
+  <Description DefaultValue="AI SL Smart Design: AI infographics, editing, SL Smart Design templates, SL Design and SL Animation in one add-in."/>
   <IconUrl DefaultValue="@ICONS@/icon-32.png"/>
   <HighResolutionIconUrl DefaultValue="@ICONS@/icon-64.png"/>
   <SupportUrl DefaultValue="https://2200030442karthik.github.io/ai-visual-builder/"/>
@@ -97,9 +97,9 @@ def rid(cid, kind):
 
 def build():
     images = {}
-    short = {'Tab.Label': 'SL Editor', 'GetStarted.Title': 'SL Editor is ready'}
-    long_ = {'GetStarted.Description': 'Home > SL Editor opens the panel: AI SL Smart Design, SL Design and SL Animation. '
-                                       'If it does not load, run "Restart AI SL Smart Design" from the Start menu.'}
+    short = {'Tab.Label': 'AI SL Smart Design', 'GetStarted.Title': 'AI SL Smart Design is ready'}
+    long_ = {'GetStarted.Description': 'Home > AI SL Smart Design opens the panel: AI SL Smart Design, SL Design and SL Animation. '
+                                       'If it does not load, sign out of Windows and back in (the AI SL Smart Design service starts at sign-in), or run AI-SL-Smart-Design-Setup.exe again.'}
 
     def icon(name, ind):
         out = [f'{ind}<Icon>']
@@ -126,9 +126,9 @@ def build():
             tab.append('                </Control>')
         tab.append('              </Group>')
     tab += ['              <Label resid="Tab.Label"/>', '            </CustomTab>']
-    short['Group.AISLSD.Label'] = 'SL Editor'
-    short['SLEDHome.Label'] = 'SL Editor'
-    long_['SLEDHome.Tip'] = 'Open SL Editor: AI SL Smart Design (AI infographics, editing and the SL Smart Design tools).'
+    short['Group.AISLSD.Label'] = 'AI SL Smart Design'
+    short['SLEDHome.Label'] = 'AI SL Smart Design'
+    long_['SLEDHome.Tip'] = 'Open AI SL Smart Design: AI infographics, editing, SL Smart Design tools, SL Design and SL Animation.'
     tab += [
         '            <OfficeTab id="TabHome">',
         '              <Group id="AISLSD.HomeGroup">',

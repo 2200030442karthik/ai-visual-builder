@@ -109,7 +109,7 @@ function iconLibPick(items, topic) {
   if (!ICONLIB.ready) return items.map(() => null);
   const lists = items.map(it => iconCandidates(it.label, [it.hint, it.detail].filter(Boolean).join(' ')));
   const pick = items.map(() => null), used = new Set(), pairs = [];
-  const take = (k, i) => { const v = iconViews(i).find(j => !used.has(j)); if (v == null) return false; pick[k] = v; used.add(v); return true; };
+  const take = (k, i) => { if (used.has(i)) return false; const v = iconViews(i).find(j => !used.has(j)); if (v == null) return false; pick[k] = v; used.add(i); iconViews(i).forEach(j => used.add(j)); return true; };
   lists.forEach((L, k) => { const best = L[0] ? L[0].s : 0; L.forEach(c => { if (c.s >= 2.5 && c.s >= best * 0.55) pairs.push({ k, c, d: best - c.s }); }); });
   pairs.sort((a, b) => b.c.s - a.c.s || a.d - b.d || a.k - b.k);
   pairs.forEach(p => { if (pick[p.k] == null) take(p.k, p.c.i); });
@@ -128,11 +128,15 @@ function iconLibPick(items, topic) {
 }
 /* the picture for an icon chosen by name (Claude's choice, a learned one): its colour version not yet used, else itself */
 function iconPictureKey(name, used) {
-  const i = ICONLIB.byName.get(name);
+  let i = ICONLIB.byName.get(name);
   if (i == null) return null;
+  if (used.has(i)) {
+    const alt = ICON_NEUTRAL.map(x => ICONLIB.byName.get(x)).find(x => x != null && !used.has(x));
+    if (alt != null) i = alt;
+  }
   const v = iconViews(i).find(j => !used.has(j));
   const n = v != null ? v : i;
-  used.add(n);
+  used.add(i); iconViews(i).forEach(j => used.add(j));
   return iconKeyOf(n);
 }
 const iconKeyOf = i => { const k = 'L:' + ICONLIB.icons[i].name; iconRegister(k); return k; };

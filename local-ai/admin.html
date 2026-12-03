@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>SL Editor access</title>
+<title>AI SL Smart Design access</title>
 <style>
   :root { --ink:#1f2937; --mute:#6b7280; --line:#e5e7eb; --bg:#f6f7f9; --card:#fff; --blue:#1f6fd1; --red:#b42318; --amber:#9a6700; --green:#1e7d45; }
   * { box-sizing: border-box; }
@@ -41,7 +41,7 @@
 </head>
 <body>
 <header>
-  <h1>SL Editor access</h1>
+  <h1>AI SL Smart Design access</h1>
   <div class="sub" id="where">Loading…</div>
 </header>
 <main>
@@ -60,7 +60,7 @@
       <tbody id="rows"><tr><td colspan="8" class="muted">Loading…</td></tr></tbody>
     </table>
   </div>
-  <p class="muted">Changes are signed on this PC and published to the share at once. Every PC picks them up within 30 minutes, or when SL Editor starts. Users never see this page; only this PC can change the list.</p>
+  <p class="muted">Changes are signed on this PC and published to the share at once. Every PC picks them up immediately when connected, or when AI SL Smart Design starts. Users never see this page; only this PC can change the list.</p>
 </main>
 <script>
 const H = { 'X-AIVB-Client': '1', 'Content-Type': 'application/json' };
@@ -102,7 +102,7 @@ async function change(action, key, value, done) {
 $('rows').addEventListener('click', e => {
   const b = e.target.closest('button[data-act]'); if (!b) return;
   const tr = b.closest('tr'), id = tr.dataset.id, r = DATA.rows.find(x => x.id === id), who = r.name || r.user || ('key …' + r.tail);
-  if (b.dataset.act === 'revoke' && !confirm(`Withdraw access for ${who}? It stops working on their PC within 30 minutes.`)) return;
+  if (b.dataset.act === 'revoke' && !confirm(`Withdraw access for ${who}? Access will be withdrawn immediately and their PC will ask for an activation key again.`)) return;
   change(b.dataset.act, id, null, { revoke: `Withdrawn: ${who}.`, restore: `Restored: ${who}.`, approve: `Approved: ${who}.` }[b.dataset.act]);
 });
 $('rows').addEventListener('change', e => {

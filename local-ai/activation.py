@@ -245,7 +245,56 @@ def load_bundle(path):
     return b
 
 
-def wipe(data_dir):
+def _addin_dest():
+    if os.name == 'nt':
+        return os.path.join(os.environ.get('APPDATA') or '', 'Microsoft', 'AddIns', 'SL_Audomation.ppam')
+    if sys.platform == 'darwin':
+        return os.path.expanduser('~/Library/Group Containers/UBF8T346G9.Office/User Content.localized/Add-Ins.localized/SL_Audomation.ppam')
+    return ''
+
+
+def _swap_addin(data, ensure_loaded=False):
+    dst = _addin_dest()
+    if not dst or not data:
+        return False
+    try:
+        if os.path.exists(dst):
+            with open(dst, 'rb') as f:
+                if hashlib.sha256(f.read()).digest() == hashlib.sha256(data).digest():
+                    if ensure_loaded and sys.platform == 'win32':
+                        try:
+                            import slsd_com
+                            slsd_com.set_addin_loaded('SL_Audomation', True, path=dst)
+                        except Exception:
+                            pass
+                    return True
+    except OSError:
+        pass
+    was = False
+    if sys.platform == 'win32':
+        try:
+            import slsd_com
+            was = slsd_com.set_addin_loaded('SL_Audomation', False)
+        except Exception:
+            was = False
+    try:
+        os.makedirs(os.path.dirname(dst), exist_ok=True)
+        tmp = dst + '.tmp'
+        with open(tmp, 'wb') as f:
+            f.write(data)
+        os.replace(tmp, dst)
+    except OSError:
+        return False
+    if (was or ensure_loaded) and sys.platform == 'win32':
+        try:
+            import slsd_com
+            slsd_com.set_addin_loaded('SL_Audomation', True, path=dst)
+        except Exception:
+            pass
+    return True
+
+
+def wipe(data_dir, locked_addin=None):
     """Removes the AI keys and the activation record (the rest of the data folder stays)."""
     gone = []
     for n in KEY_FILES + (RECORD_NAME,):
@@ -256,6 +305,8 @@ def wipe(data_dir):
                 gone.append(n)
             except OSError:
                 pass
+    if locked_addin:
+        _swap_addin(locked_addin)
     return gone
 
 
@@ -357,7 +408,7 @@ def _mac(d, rec):
 
 
 # ---------------------------------------------------------------- user
-def activate(key, data_dir, bundle_path):
+def activate(key, data_dir, bundle_path, manage_addin=False):
     """Checks the key, writes this user's AI keys and the activation record. Never returns or logs a secret."""
     try:
         bundle = load_bundle(bundle_path)
@@ -371,7 +422,10 @@ def activate(key, data_dir, bundle_path):
     if raw is None:
         return {'ok': False, 'reason': 'no-bundle', 'message': 'The activation bundle is damaged. Reinstall from the team package.'}
     os.makedirs(data_dir, exist_ok=True)
-    done = write_keys(data_dir, json.loads(raw.decode('utf-8')))
+    sec = json.loads(raw.decode('utf-8'))
+    done = write_keys(data_dir, sec)
+    if manage_addin and sec.get('sl_audomation_b64'):
+        _swap_addin(_unb64(sec['sl_audomation_b64']), ensure_loaded=True)
     rec = {'format': FORMAT, 'id': g['id'], 'label': g.get('label') or '', 'expires': g.get('expires') or '',
            'user': current_user(), 'machine': machine_id(), 'activated': dt.datetime.now().replace(microsecond=0).isoformat()}
     rec['mac'] = _mac(d, rec)
@@ -380,16 +434,16 @@ def activate(key, data_dir, bundle_path):
     return dict(status(data_dir, bundle_path, clean=False), services=done)
 
 
-def status(data_dir, bundle_path, clean=True):
+def status(data_dir, bundle_path, clean=True, locked_addin=None):
     """{'ok': True, label, expires, days_left} when this user on this PC is activated; otherwise ok False, a reason
     and a message. clean: a foreign, changed, expired or withdrawn activation (or AI keys without one) is removed."""
     def no(reason, message):
         if clean:
-            wipe(data_dir)
+            wipe(data_dir, locked_addin=locked_addin)
         return {'ok': False, 'reason': reason, 'message': message}
     rec = _read(os.path.join(data_dir, RECORD_NAME))
     if not rec:
-        return no('not-activated', 'AI Visual Builder is not activated for this Windows user. Enter the activation key from your manager.')
+        return no('not-activated', 'AI SL Smart Design is not activated for this Windows user. Enter the activation key from your manager.')
     try:
         bundle = load_bundle(bundle_path)
     except ValueError:
@@ -404,8 +458,9 @@ def status(data_dir, bundle_path, clean=True):
         return no('other-user', 'This activation belongs to another Windows user or PC. Enter your own activation key.')
     if rec.get('id') in (bundle.get('revoked') or []):
         return no('revoked', 'Your activation key was withdrawn by the administrator. Ask your manager for a new one.')
-    if unseal(d, bundle['payload']) is None:
-        return no('new-keys', 'This version of AI Visual Builder comes with new AI keys. Enter your activation key again.')
+    raw = unseal(d, bundle['payload'])
+    if raw is None:
+        return no('new-keys', 'This version of AI SL Smart Design comes with new AI keys. Enter your activation key again.')
     # 10.28: the administrator's list (hub.py): withdrawn -> removed; waiting, offline or expired -> kept, so an approval
     # or a new date works again without the key
     hv = hub_verdict(rec.get('id'), 'ai')
@@ -419,6 +474,15 @@ def status(data_dir, bundle_path, clean=True):
         if hv:
             return wait('expired', f'Your access expired on {expires}. Ask your administrator to extend it; it works again as soon as they do.')
         return no('expired', f'Your activation expired on {rec.get("expires")}. Ask your manager for a new activation key.')
+    if locked_addin:
+        try:
+            sec = json.loads(raw.decode('utf-8'))
+            if sec.get('sl_audomation_b64'):
+                # only a changed file is swapped (and reloaded if PowerPoint had it loaded); an unchanged one is left
+                # alone - this runs every few seconds and must not call into PowerPoint each time
+                _swap_addin(_unb64(sec['sl_audomation_b64']), ensure_loaded=False)
+        except Exception:
+            pass
     left = (dt.date.fromisoformat(expires) - _today()).days if expires else None
     return {'ok': True, 'reason': '', 'label': rec.get('label') or '', 'expires': expires or '', 'days_left': left,
             'activated': rec.get('activated'), 'id': rec.get('id')}
@@ -435,6 +499,9 @@ def _secrets_from(args):
         sec = {'napkin_api_key': n.get('api_key') or '', 'anthropic_api_key': c.get('api_key') or ''}
         if c.get('model'):
             sec['claude_model'] = c['model']
+    if getattr(args, 'addin', None) and os.path.exists(args.addin):
+        with open(args.addin, 'rb') as f:
+            sec['sl_audomation_b64'] = _b64(f.read())
     return sec
 
 
@@ -469,6 +536,7 @@ def main(argv=None):
     a.add_argument('--expires', type=_date, required=True, help='YYYY-MM-DD: the last day the keys work')
     a.add_argument('--out', required=True, help='an empty folder for activation-bundle.json and activation-keys.csv')
     a.add_argument('--keys-from', help='data folder with claude.json / napkin.json (default %%LOCALAPPDATA%%\\AIVisualBuilder)')
+    a.add_argument('--addin', help='path to real SL_Audomation.ppam to encrypt inside the bundle')
     a.add_argument('--ask', action='store_true', help='type the AI keys (hidden) instead')
     a2 = sp.add_parser('add', help='administrator: more activation keys for an existing bundle')
     a2.add_argument('--bundle', required=True)

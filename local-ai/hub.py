@@ -43,7 +43,7 @@ CACHE_NAME = 'hub-cache.json'       # this PC: the last valid list and when it w
 ADMIN_NAME = 'hub-admin.json'       # the administrator's PC only: the private key (DPAPI), the share, the key lists
 LIST_NAME = 'access.json'
 FORMAT = 1
-REFRESH = 30 * 60
+REFRESH = 15
 CHECKIN_EVERY = 6 * 3600
 
 # ---------------------------------------------------------------- Ed25519 (RFC 8032, section 6; standard library only)
@@ -234,8 +234,8 @@ class Hub:
         t.join(timeout)
         return box.get('doc')
 
-    def refresh(self):
-        doc = self._read_share()
+    def refresh(self, timeout=20):
+        doc = self._read_share(timeout=timeout)
         pl = open_list(self.cfg['public_key'], doc) if doc else None
         with self.lock:
             if doc and not pl:
@@ -264,6 +264,15 @@ class Hub:
     def verdict(self, kid, kind='ai'):
         """{'state': 'ok'|'revoked'|'pending'|'offline', 'expires': date or None, 'message'}."""
         with self.lock:
+            last_try = getattr(self, '_last_try', 0)
+        if time.time() - last_try > 5:
+            with self.lock:
+                self._last_try = time.time()
+            try:
+                self.refresh(timeout=2)
+            except Exception:
+                pass
+        with self.lock:
             pl, fetched = self.cache.get('payload'), self.cache.get('fetched') or self.cache.get('first_try')
         if not pl:
             # never read here (the hub folder is not reachable from this PC): the keys' own dates and withdrawals count,
@@ -276,13 +285,13 @@ class Hub:
             age = 0
         if age > grace:
             return {'state': 'offline', 'expires': None,
-                    'message': f'SL Editor could not check your access for {int(age)} days. Connect to the office network or VPN once, then open SL Editor again.'}
+                    'message': f'AI SL Smart Design could not check your access for {int(age)} days. Connect to the office network or VPN once, then open AI SL Smart Design again.'}
         e =(pl.get('keys') or {}).get(kid)
-        what = 'SL Design and SL Animation' if kind == 'features' else 'SL Editor'
+        what = 'AI SL Smart Design'
         if e and e.get('status') == 'revoked':
-            return {'state': 'revoked', 'expires': None, 'message': f'Your access to {what} was withdrawn by the administrator.'}
+            return {'state': 'revoked', 'expires': None, 'message': f'Your access to {what} was withdrawn by the administrator. Enter a new activation key.'}
         if (not e or e.get('status') != 'active') and pl.get('approval'):
-            return {'state': 'pending', 'expires': None, 'message': f'Your key for {what} is waiting for the administrator\'s approval. It works as soon as it is approved (within 30 minutes; reopen SL Editor).'}
+            return {'state': 'pending', 'expires': None, 'message': f'Your key for {what} is waiting for the administrator\'s approval. It works as soon as it is approved.'}
         return {'state': 'ok', 'expires': (e or {}).get('expires') or None, 'message': ''}
 
     def checkin(self, kid, info):

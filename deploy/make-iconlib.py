@@ -140,6 +140,11 @@ WORDS = {
     'erp': 'blocks', 'crm': 'contact', 'hrms': 'id-card', 'sap': 'blocks', 'sql': 'database', 'python': 'code-xml', 'r': 'chart-scatter',
     'web apis': 'plug', 'sharepoint lists': 'list', 'interactive reports': 'chart-column', 'cloud-based services': 'cloud',
     'record-to-report': 'file-chart-column', 'procure-to-pay': 'shopping-cart', 'order-to-cash': 'hand-coins',
+    # 12/2026: KPI words (cloud cost, performance)
+    'speedup': 'zap gauge', 'speed-up': 'zap', 'spend': 'wallet coins', 'spending': 'wallet', 'monthly spend': 'wallet',
+    'compute': 'cpu server', 'computing': 'cpu', 'query': 'search database', 'queries': 'search', 'reduction': 'trending-down',
+    'cost optimization': 'piggy-bank', 'optimization': 'trending-up', 'optimisation': 'trending-up', 'latency': 'timer',
+    'uptime': 'activity', 'throughput': 'gauge', 'savings': 'piggy-bank', 'revenue growth': 'trending-up',
 }
 
 # Brand names (as written in a point's name) -> (set, icon, colour for one-colour logos)

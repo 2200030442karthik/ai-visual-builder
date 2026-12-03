@@ -6,11 +6,11 @@
      in the copy this setup installs. The panel is served on this PC by local-ai\server.py (https://localhost:44317). -->
 <OfficeApp xmlns="http://schemas.microsoft.com/office/appforoffice/1.1" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:bt="http://schemas.microsoft.com/office/officeappbasictypes/1.0" xmlns:ov="http://schemas.microsoft.com/office/taskpaneappversionoverrides" xsi:type="TaskPaneApp">
   <Id>08d15d9d-8629-4583-b67d-5f80143dde6d</Id>
-  <Version>10.26.0.0</Version>
+  <Version>10.30.0.0</Version>
   <ProviderName>Simplilearn</ProviderName>
   <DefaultLocale>en-US</DefaultLocale>
-  <DisplayName DefaultValue="SL Editor"/>
-  <Description DefaultValue="SL Editor: AI SL Smart Design (AI infographics, editing, SL Smart Design templates), SL Design and SL Animation in one add-in."/>
+  <DisplayName DefaultValue="AI SL Smart Design"/>
+  <Description DefaultValue="AI SL Smart Design: AI infographics, editing, SL Smart Design templates, SL Design and SL Animation in one add-in."/>
   <IconUrl DefaultValue="https://localhost:44317/assets/v4/icon-32.png"/>
   <HighResolutionIconUrl DefaultValue="https://localhost:44317/assets/v4/icon-64.png"/>
   <SupportUrl DefaultValue="https://2200030442karthik.github.io/ai-visual-builder/"/>
@@ -398,8 +398,8 @@
         <bt:Url id="GetStarted.LearnMoreUrl" DefaultValue="https://localhost:44317/v10.html"/>
       </bt:Urls>
       <bt:ShortStrings>
-        <bt:String id="Tab.Label" DefaultValue="SL Editor"/>
-        <bt:String id="GetStarted.Title" DefaultValue="SL Editor is ready"/>
+        <bt:String id="Tab.Label" DefaultValue="AI SL Smart Design"/>
+        <bt:String id="GetStarted.Title" DefaultValue="AI SL Smart Design is ready"/>
         <bt:String id="SLSDDesign.Label" DefaultValue="Design"/>
         <bt:String id="SLSDAltDesign.Label" DefaultValue="Alternative Design"/>
         <bt:String id="AIVB10Open.Label" DefaultValue="AI SL Smart Design"/>
@@ -420,11 +420,11 @@
         <bt:String id="SLSDRenHead.Label" DefaultValue="Heading"/>
         <bt:String id="SLEDAccess.Label" DefaultValue="SL Design &amp; Animation"/>
         <bt:String id="SLEDOpenDesign.Label" DefaultValue="SL Design &amp; Animation"/>
-        <bt:String id="Group.AISLSD.Label" DefaultValue="SL Editor"/>
-        <bt:String id="SLEDHome.Label" DefaultValue="SL Editor"/>
+        <bt:String id="Group.AISLSD.Label" DefaultValue="AI SL Smart Design"/>
+        <bt:String id="SLEDHome.Label" DefaultValue="AI SL Smart Design"/>
       </bt:ShortStrings>
       <bt:LongStrings>
-        <bt:String id="GetStarted.Description" DefaultValue="Home &gt; SL Editor opens the panel: AI SL Smart Design, SL Design and SL Animation. If it does not load, run &quot;Restart AI SL Smart Design&quot; from the Start menu."/>
+        <bt:String id="GetStarted.Description" DefaultValue="Home &gt; AI SL Smart Design opens the panel: AI SL Smart Design, SL Design and SL Animation. If it does not load, sign out of Windows and back in (the AI SL Smart Design service starts at sign-in), or run AI-SL-Smart-Design-Setup.exe again."/>
         <bt:String id="SLSDAltDesign.Tip" DefaultValue="Redesign the slide's points (2 to 10, one per line) with a template from the SL Smart Design library."/>
         <bt:String id="AIVB10Open.Tip" DefaultValue="Turn the slide's content into editable infographics designed by AI: generate, preview, insert."/>
         <bt:String id="AIVB10Slides.Tip" DefaultValue="Spread long content over several slides, each with its own editable visual."/>
@@ -439,8 +439,8 @@
         <bt:String id="SLSDDelEmpty.Tip" DefaultValue="Delete the empty text boxes and placeholders on every slide."/>
         <bt:String id="SLSDRenText.Tip" DefaultValue="Name the selected shapes Text_1, Text_2 ... in the order you selected them."/>
         <bt:String id="SLSDRenHead.Tip" DefaultValue="Name the selected shapes T_Text_1, T_Text_2 ... in the order you selected them."/>
-        <bt:String id="SLEDOpenDesign.Tip" DefaultValue="Access to the SL Design and SL Animation tabs: enter the access key from your administrator."/>
-        <bt:String id="SLEDHome.Tip" DefaultValue="Open SL Editor: AI SL Smart Design (AI infographics, editing and the SL Smart Design tools)."/>
+        <bt:String id="SLEDOpenDesign.Tip" DefaultValue="The SL Design and SL Animation tabs: unlocked with your AI SL Smart Design activation key."/>
+        <bt:String id="SLEDHome.Tip" DefaultValue="Open AI SL Smart Design: AI infographics, editing, SL Smart Design tools, SL Design and SL Animation."/>
       </bt:LongStrings>
     </Resources>
   </VersionOverrides>

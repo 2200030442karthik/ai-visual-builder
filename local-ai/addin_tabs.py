@@ -150,7 +150,7 @@ def install(src, data_dir):
             if not tabs(orig):
                 done[name] = 'not an add-in'
                 continue
-        hid = hidden_copy(orig) if any(v for _, v in tabs(orig)) else orig
+        hid = orig if name == LOCKED else (hidden_copy(orig) if any(v for _, v in tabs(orig)) else orig)
         _write(bak, orig)
         if sha(open(bak, 'rb').read()) != sha(orig):
             raise OSError('the kept original could not be verified')

@@ -677,7 +677,7 @@ function planVariations(P, R, max, o) {
 }
 
 /* ---------- plans from what the providers return ---------- */
-const planClean = t => String(t == null ? '' : t).replace(/\s+/g, ' ').replace(/^\s*(?:\d{1,2}[.)]|[-•*])\s*/, '').replace(/\s*[:;,]\s*$/, '').trim();
+const planClean = t => String(t == null ? '' : t).replace(/\s+/g, ' ').replace(/^\s*(?:\d{1,2}[.)]\s+|[-•*]\s*)/, '').replace(/\s*[:;,]\s*$/, '').trim();
 /* Objects for the items: the catalogue's best match for the provider's hint and the item's own words, each object once. */
 function planIcons(items) {
   // 10.24: chosen for the whole set at once (gallery.js iconAssign): the strongest match anywhere first
@@ -711,6 +711,13 @@ function planFromClaude(raw) {
     if (!g || items.filter(o => o.group === g.id).length < 2 || items[k].detail) continue;
     const same = hn(items[k].label) === hn(g.name), sub = new RegExp('^\\s*' + esc(g.name.trim()) + '\\s*[–—:-]\\s*\\S', 'i').test(items[k].label);
     if (same || sub) { problems.push(`"${items[k].label}" is the heading of its group`); ids.delete(items[k].id); items.splice(k, 1); }
+  }
+  // 12/2026: a point Claude listed twice ("Query Speedup" / "Query speedup") is one point - the first is kept
+  const seenLabel = new Set();
+  for (let k = 0; k < items.length; k++) {
+    const L = hn(items[k].label);
+    if (!seenLabel.has(L)) { seenLabel.add(L); continue; }
+    problems.push(`"${items[k].label}" was listed twice`); ids.delete(items[k].id); items.splice(k--, 1);
   }
   const flow = [...new Set((Array.isArray(raw && raw.flow) ? raw.flow : []).map(String))].filter(id => ids.has(id));
   const layouts = (Array.isArray(raw && raw.layouts) ? raw.layouts : []).map(String).filter(k => PLAN_LAYOUTS[k]);

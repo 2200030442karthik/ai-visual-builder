@@ -2,8 +2,8 @@
 ; Produces a single, standalone Setup executable (SL-Editor-Setup.exe)
 ; Installs per-user without requiring administrator rights
 
-#define MyAppName "SL Editor"
-#define MyAppVersion "10.26"
+#define MyAppName "AI SL Smart Design"
+#define MyAppVersion "10.30"
 #define MyAppPublisher "Simplilearn"
 #define MyAppURL "https://www.simplilearn.com"
 #define MyAppExeName "run_server.pyw"
@@ -17,11 +17,11 @@ AppPublisherURL={#MyAppURL}
 AppSupportURL={#MyAppURL}
 AppUpdatesURL={#MyAppURL}
 DefaultDirName={localappdata}\Programs\AIVisualBuilderPilot
-DefaultGroupName=SL Editor
+DefaultGroupName=AI SL Smart Design
 DisableProgramGroupPage=yes
 DisableDirPage=yes
 PrivilegesRequired=lowest
-OutputBaseFilename=SL-Editor-Setup
+OutputBaseFilename=AI-SL-Smart-Design-Setup
 OutputDir=..\..\Dist_Installer
 Compression=lzma2/ultra64
 SolidCompression=yes
@@ -37,20 +37,21 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 
 [Files]
 ; Copy everything staged by build-stage.ps1
-Source: "..\..\Build_Stage\SL Editor\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "..\..\Build_Stage\AI SL Smart Design\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "Setup-PostInstall.ps1"; DestDir: "{app}"; Flags: ignoreversion
 Source: "Setup-Uninstall.ps1"; DestDir: "{app}"; Flags: ignoreversion
 
-[Registry]
-Root: HKCU; Subkey: "Software\Microsoft\Office\16.0\WEF\Developer"; ValueType: string; ValueName: "2f01d600-c9ec-4d94-ade9-69b8b6f0bfa7"; ValueData: "{app}\catalog\manifest-slsd.xml"; Flags: uninsdeletevalue
+; 12/2026: no PowerPoint registration here - the ribbon comes from Microsoft 365 Centralized Deployment
+; (Dist_Installer\manifest-m365-central.xml, uploaded once in the admin center). Setup-PostInstall.ps1 removes an
+; earlier installer's developer registration of this add-in.
 
 [Icons]
 ; Startup shortcut so the local service runs automatically on login
-Name: "{userstartup}\SL Editor Service"; Filename: "{app}\runtime\pythonw.exe"; Parameters: """{app}\app\run_server.pyw"""; WorkingDir: "{app}\app"
+Name: "{userstartup}\AI SL Smart Design Service"; Filename: "{app}\runtime\pythonw.exe"; Parameters: """{app}\app\run_server.pyw"""; WorkingDir: "{app}\app"
 
 [Run]
 ; Run the automated registration script silently during install
-Filename: "powershell.exe"; Parameters: "-ExecutionPolicy Bypass -NoProfile -WindowStyle Hidden -File ""{app}\Setup-PostInstall.ps1"" -AppDir ""{app}"""; Flags: waituntilterminated; Description: "Setting up SL Editor in PowerPoint"
+Filename: "powershell.exe"; Parameters: "-ExecutionPolicy Bypass -NoProfile -WindowStyle Hidden -File ""{app}\Setup-PostInstall.ps1"" -AppDir ""{app}"""; Flags: waituntilterminated; Description: "Setting up AI SL Smart Design in PowerPoint"
 
 [UninstallRun]
 ; Clean up PowerPoint registration and certificates on uninstall
@@ -61,8 +62,8 @@ procedure StopRunningProcesses();
 var
   ResultCode: Integer;
 begin
-  // Terminate any running python/pythonw instances of AI Visual Builder before file copying
-  Exec('powershell.exe', '-NoProfile -ExecutionPolicy Bypass -Command "Get-Process python*, pythonw* -ErrorAction SilentlyContinue | Where-Object { $_.Path -like ''*AIVisualBuilder*'' } | Stop-Process -Force -ErrorAction SilentlyContinue"', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  // Terminate any running python/pythonw instances of AI Visual Builder / AI SL Smart Design or holding port 44317
+  Exec('powershell.exe', '-NoProfile -ExecutionPolicy Bypass -Command "Get-Process python*, pythonw* -ErrorAction SilentlyContinue | Where-Object { $_.Path -like ''*AIVisualBuilder*'' } | Stop-Process -Force -ErrorAction SilentlyContinue; Get-NetTCPConnection -LocalPort 44317 -ErrorAction SilentlyContinue | ForEach-Object { Stop-Process -Id $_.OwningProcess -Force -ErrorAction SilentlyContinue }"', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
   Sleep(600);
 end;
 
@@ -80,7 +81,7 @@ begin
   Result := True;
   while PowerPointRunning() do
   begin
-    if MsgBox('Please save your work and close PowerPoint, then press OK to continue.' + #13#10 + 'SL Editor sets itself up in PowerPoint while it is closed.', mbInformation, MB_OKCANCEL) = IDCANCEL then
+    if MsgBox('Please save your work and close PowerPoint, then press OK to continue.' + #13#10 + 'AI SL Smart Design sets itself up in PowerPoint while it is closed.', mbInformation, MB_OKCANCEL) = IDCANCEL then
     begin
       Result := False;
       exit;

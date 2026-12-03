@@ -4,6 +4,7 @@
   "napkin_max_per_day": 0,
   "napkin_timeout_s": 60,
   "paid_policy": "always",
+  "paid_engines": 2,
   "paid_order": [
     "claude",
     "napkin"

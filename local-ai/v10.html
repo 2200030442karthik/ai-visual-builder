@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1" />
-  <title>SL Editor</title>
+  <title>AI SL Smart Design</title>
   <script src="https://appsforoffice.microsoft.com/lib/1/hosted/office.js"></script>
   <style>
     :root { --ink:#1f2937; --muted:#5b6575; --line:#d8dee6; --accent:#3645A9; --bg:#f4f6f9; --ok:#1e7d45; --warn:#9a5b00; --err:#a4262c; }
@@ -815,13 +815,13 @@
     /* "₹1,56,865.00", "(450)", "-12.5%", "$2.4k" -> { value, unit, raw, decimals }. Anything else (IDs, dates, words) -> null. */
     function parseNum(raw) {
       const s = String(raw == null ? '' : raw).trim().replace(/[  ]/g, ' ');
-      const m = /^(\()?\s*([-−–+])?\s*(₹|rs\.?|inr|\$|usd|€|eur|£|gbp)?\s*([-−–+])?\s*(\d{1,3}(?:,\d{2,3})+|\d+)(\.\d+)?\s*(%|k|mn|m|bn|lakhs?|crores?)?\s*(\))?$/i.exec(s);
+      const m = /^(\()?\s*([-−–+])?\s*(₹|rs\.?|inr|\$|usd|€|eur|£|gbp)?\s*([-−–+])?\s*(\d{1,3}(?:,\d{2,3})+|\d+)(\.\d+)?\s*(%|k|mn|m|bn|lakhs?|crores?|x|×)?\s*(\))?$/i.exec(s);   // 12/2026: "3.2x" (a multiple) is a number too
       if (!m || !!m[1] !== !!m[8] || s.length > 32) return null;
       const suf = (m[7] || '').toLowerCase();
       let v = parseFloat(m[5].replace(/,/g, '') + (m[6] || ''));
       v *= { k: 1e3, m: 1e6, mn: 1e6, bn: 1e9, lakh: 1e5, lakhs: 1e5, crore: 1e7, crores: 1e7 }[suf] || 1;
       if (m[1] || /[-−–]/.test((m[2] || '') + (m[4] || ''))) v = -v;
-      return { value: v, unit: m[3] ? CUR[m[3].toLowerCase()] || m[3] : suf === '%' ? '%' : '', raw: s,
+      return { value: v, unit: m[3] ? CUR[m[3].toLowerCase()] || m[3] : suf === '%' ? '%' : suf === 'x' || suf === '×' ? '×' : '', raw: s,
         decimals: m[6] ? m[6].length - 1 : 0, indian: /\d,\d\d,\d{3}/.test(m[5]) };
     }
     const MONTHS = 'jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec';
@@ -2829,7 +2829,7 @@
       if (p.text) {
         const tr = s.textFrame.textRange;
         s.textFrame.verticalAlignment = VALIGN[p.valign || 'middle'];
-        tr.font.size = p.size;
+        tr.font.size = p.size || TEMPLATE.minBody;   // as previewed (brand.js already sets the designs' text to 22 pt)
         tr.font.color = p.color || INK;
         tr.font.bold = !!p.bold;
         tr.font.name = TEMPLATE.font;
@@ -2890,6 +2890,7 @@
       Office.onReady(async info => {
         if (info.host !== Office.HostType.PowerPoint) { setStatus('Preview mode: analysis and previews work here; inserting needs PowerPoint.'); return; }
         if (!Office.context.requirements.isSetSupported('PowerPointApi', '1.5')) { setStatus('This PowerPoint version is too old for this add-in (needs PowerPointApi 1.5).', true); return; }
+        try { if (Office.addin && typeof Office.addin.setStartupBehavior === 'function' && Office.StartupBehavior) await Office.addin.setStartupBehavior(Office.StartupBehavior.load); } catch (e) { /* Developer sideloading does not support startup behavior */ }
         state.inOffice = true;
         state.canGroup = Office.context.requirements.isSetSupported('PowerPointApi', '1.8');
         // What this PowerPoint supports (checked live): which insertion paths will be used.

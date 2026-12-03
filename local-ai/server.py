@@ -128,7 +128,7 @@ ACT_BUNDLE = os.environ.get('AIVB_BUNDLE') or os.path.join(HERE, ACT.BUNDLE_NAME
 ACT_STATE = {'t': 0.0, 'v': None}
 ACT_LOCK = threading.Lock()
 ACT_TRIES = []
-NOT_ACTIVATED = 'AI Visual Builder is not activated on this PC. Open AI Visual Builder and enter the activation key from your manager.'
+NOT_ACTIVATED = 'AI SL Smart Design is not activated on this PC. Open AI SL Smart Design and enter the activation key from your manager.'
 STATIC['/activate.html'] = ('activate.html', 'text/html; charset=utf-8')
 STATIC['/admin.html'] = ('admin.html', 'text/html; charset=utf-8')      # 10.28: the access hub's page (its API checks the admin key)
 # Pages and scripts are always served: the panel page is also the SL Smart Design tab's function file (one runtime), and
@@ -146,8 +146,8 @@ def activation_state(force=False):
         return {'ok': True, 'required': False}
     with ACT_LOCK:
         v, now = ACT_STATE['v'], time.time()
-        if force or not v or not v['ok'] or now - ACT_STATE['t'] > 60:
-            v = dict(ACT.status(DATA_DIR, ACT_BUNDLE), required=True)
+        if force or not v or not v['ok'] or now - ACT_STATE['t'] > 5:
+            v = dict(ACT.status(DATA_DIR, ACT_BUNDLE, locked_addin=None if TEST_NO_PAID else feat_locked()), required=True)
             ACT_STATE.update(t=now, v=v)
             hub_checkin(v, 'ai')
         return v
@@ -163,7 +163,7 @@ def activation_try(b):
         ACT_TRIES.append(now)
     if not ACTIVATION:
         return {'ok': True, 'required': False}
-    res = ACT.activate(str(b.get('key') or '')[:80], DATA_DIR, ACT_BUNDLE)
+    res = ACT.activate(str(b.get('key') or '')[:80], DATA_DIR, ACT_BUNDLE, manage_addin=not TEST_NO_PAID)
     log('activation ' + ('done' if res.get('ok') else 'refused (' + str(res.get('reason')) + ')'))
     activation_state(force=True)
     return {k: res.get(k) for k in ('ok', 'reason', 'message', 'label', 'expires', 'days_left', 'services') if k in res}

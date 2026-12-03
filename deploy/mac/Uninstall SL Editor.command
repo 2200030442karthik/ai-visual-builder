@@ -8,9 +8,9 @@ DATA="$HOME/Library/Application Support/AIVisualBuilder"
 WEF="$HOME/Library/Containers/com.microsoft.Powerpoint/Data/Documents/wef"
 ADDINS="$HOME/Library/Group Containers/UBF8T346G9.Office/User Content.localized/Add-Ins.localized"
 AGENT="$HOME/Library/LaunchAgents/com.simplilearn.sleditor.plist"
-ask() { osascript -e "button returned of (display dialog \"$1\" buttons {\"Cancel\", \"$2\"} default button 2 with title \"SL Editor\")" 2>/dev/null; }
+ask() { osascript -e "button returned of (display dialog \"$1\" buttons {\"Cancel\", \"$2\"} default button 2 with title \"AI SL Smart Design\")" 2>/dev/null; }
 
-[ "$(ask "Remove SL Editor from this Mac? (Quit PowerPoint first.)" "Remove")" = "Remove" ] || exit 0
+[ "$(ask "Remove AI SL Smart Design from this Mac? (Quit PowerPoint first.)" "Remove")" = "Remove" ] || exit 0
 launchctl unload "$AGENT" >/dev/null 2>&1 || true
 rm -f "$AGENT"
 pkill -f "$ROOT/app/run_server.pyw" >/dev/null 2>&1 || true
@@ -22,4 +22,4 @@ if [ -f "$DATA/cert.pem" ]; then
   [ -n "$SHA" ] && security delete-certificate -Z "$SHA" "$HOME/Library/Keychains/login.keychain-db" >/dev/null 2>&1 || true
   rm -f "$DATA/cert.pem" "$DATA/key.pem"
 fi
-osascript -e 'display dialog "SL Editor was removed. Restart PowerPoint." buttons {"OK"} default button 1 with title "SL Editor"' >/dev/null 2>&1 || echo "SL Editor was removed."
+osascript -e 'display dialog "AI SL Smart Design was removed. Restart PowerPoint." buttons {"OK"} default button 1 with title "AI SL Smart Design"' >/dev/null 2>&1 || echo "AI SL Smart Design was removed."

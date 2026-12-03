@@ -8,7 +8,7 @@
    - The ribbon opens the panel on a section: ?open=slides | edit (manifest-v10.xml).
    Loaded last (after studio.js). */
 const APP_VERSION = '10.20.0';
-const APP = { list: [], sel: -1, text: '', busy: false, stale: false, lastIns: null, dupOk: '', filter: 'All', shown: 0 };
+const APP = { list: [], sel: -1, text: '', busy: false, inserting: false, stale: false, lastIns: null, dupOk: '', filter: 'All', shown: 0 };
 const QS = new URLSearchParams(location.search);
 // ?dev=1: this load only; Ctrl+Alt+Shift+D: remembered on this PC until pressed again (or ?dev=0)
 const APP_DEV = (() => { if (QS.get('dev') === '1') return true; try { if (QS.get('dev') === '0') localStorage.removeItem('aivb.dev'); return localStorage.getItem('aivb.dev') === '1'; } catch (e) { return false; } })();
@@ -198,8 +198,8 @@ function appButtons() {
   $('appGen').disabled = APP.busy || !has;
   $('appGen').innerHTML = APP.busy ? '<span class="spin" style="border-color:#fff;border-top-color:transparent"></span>Generating…' : APP.list.length && !APP.stale ? 'Generate again' : 'Generate visuals';
   const review = c && c.engine === 'builtin' && typeof needsReview === 'function' && needsReview(state.sec);
-  $('appInsert').disabled = !c || APP.busy || APP.stale || !state.inOffice || !gateOK() || (review && !$('appReviewed').checked);
-  if ($('appInsertNew')) $('appInsertNew').disabled = !c || APP.busy || APP.stale || !state.inOffice || (review && !$('appReviewed').checked);   // 10.24: a new slide needs no free space here
+  $('appInsert').disabled = !c || APP.inserting || APP.stale || !state.inOffice || !gateOK() || (review && !$('appReviewed').checked);
+  if ($('appInsertNew')) $('appInsertNew').disabled = !c || APP.inserting || APP.stale || !state.inOffice || (review && !$('appReviewed').checked);   // 10.24: a new slide needs no free space here
   $('appInsert').textContent = !c ? 'Select a visual to insert' : !state.inOffice ? 'Open in PowerPoint to insert' : !gateOK() ? 'Select a Content Slide to insert' : review && !$('appReviewed').checked ? 'Confirm the checked points first'
     : APP_DEV ? `Insert selected visual${c.slides > 1 ? ` (${c.slides} slides)` : ''}` :  `Insert “${appName(c)}”${c.slides > 1 ? ` (${c.slides} slides)` : ''}`
   $('appMore').disabled = APP.busy || !APP.list.length || APP.stale;
@@ -362,14 +362,14 @@ async function appSection(d) {
 async function appInsert(opts) {
   opts = opts && !(opts instanceof Event) ? opts : {};
   const c = APP.list[APP.sel];
-  if (!c || APP.busy || APP.stale) return;
+  if (!c || APP.inserting || APP.stale) return;
   // the same visual, just inserted and still there: a second press for another copy
   if (APP.lastIns && APP.lastIns.ref === state.lastInsert && state.lastInsert && APP.lastIns.id === c.id && APP.dupOk !== c.id) {
     APP.dupOk = c.id;
     appSay('This visual was just inserted. Press Insert again to add another copy, or Undo last insert to take it out.', true);
     return;
   }
-  APP.busy = true; appButtons();
+  APP.inserting = true; appButtons();
   if (c.engine === 'builtin') $('reviewed').checked = $('appReviewed').checked;
   appSay('Inserting…');
   $('appFit').hidden = true;
@@ -396,7 +396,7 @@ async function appInsert(opts) {
         `${extra ? ` and ${extra} more slide${extra > 1 ? 's' : ''}` : ''}${k < 0.995 ? `, scaled to ${Math.round(k * 100)} % to fit beside the text` : ''}. Every text and shape is editable in PowerPoint. Undo last insert takes it out.`);
     } else appSay('Nothing was inserted. ' + friendly($('status').textContent), true);
   } catch (e) { appSay('Nothing was inserted: ' + friendly(errText(e)), true); }
-  finally { APP.busy = false; appButtons(); updateButtons(); }
+  finally { APP.inserting = false; appButtons(); updateButtons(); }
   return ok;
 }
 
@@ -435,7 +435,7 @@ function galPublish(note, err) {
   clearTimeout(GAL.t);
   GAL.t = setTimeout(async () => {
     const items = APP.list.map((c, i) => ({ i, name: appName(c), category: c.category, edit: c.edit, slides: c.slides || 1, ai: !!(c.concept || c.engine === 'claude' || c.engine === 'napkin'), ...orchSource(c), svg: thumb(c.prims) }));
-    try { await api('/api/gallery', { k: galKey(), v: ++GAL.v, items, sel: APP.sel, note: GAL.note, err: GAL.err, busy: APP.busy }, 30000); }
+    try { await api('/api/gallery', { k: galKey(), v: ++GAL.v, items, sel: APP.sel, note: GAL.note, err: GAL.err, busy: APP.inserting }, 30000); }
     catch (e) { console.warn('The large gallery could not be updated', e); }
   }, 60);
 }
