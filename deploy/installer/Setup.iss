@@ -40,6 +40,7 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 Source: "..\..\Build_Stage\AI SL Smart Design\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "Setup-PostInstall.ps1"; DestDir: "{app}"; Flags: ignoreversion
 Source: "Setup-Uninstall.ps1"; DestDir: "{app}"; Flags: ignoreversion
+Source: "Check-AI-SL-Smart-Design.ps1"; DestDir: "{app}"; Flags: ignoreversion
 
 ; 12/2026: no PowerPoint registration here - the ribbon comes from Microsoft 365 Centralized Deployment
 ; (Dist_Installer\manifest-m365-central.xml, uploaded once in the admin center). Setup-PostInstall.ps1 removes an
@@ -48,6 +49,9 @@ Source: "Setup-Uninstall.ps1"; DestDir: "{app}"; Flags: ignoreversion
 [Icons]
 ; Startup shortcut so the local service runs automatically on login
 Name: "{userstartup}\AI SL Smart Design Service"; Filename: "{app}\runtime\pythonw.exe"; Parameters: """{app}\app\run_server.pyw"""; WorkingDir: "{app}\app"
+; Start menu > AI SL Smart Design > Check AI SL Smart Design: a read-only health check (installed, service, certificate,
+; activation, admin-center deployment reached PowerPoint, company add-ins)
+Name: "{userprograms}\AI SL Smart Design\Check AI SL Smart Design"; Filename: "powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\Check-AI-SL-Smart-Design.ps1"""; WorkingDir: "{app}"
 
 [Run]
 ; Run the automated registration script silently during install
