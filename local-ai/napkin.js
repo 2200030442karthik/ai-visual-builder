@@ -31,7 +31,8 @@
 const PANEL_VERSION = '10.20.0';      // must match server.py VERSION; a different host version is reported in the panel
 const shortId = id => id ? `${id.slice(0, 4)}…${id.slice(-4)}` : '';
 /* Claude's time, tokens and estimated cost (from the prices in claude.json; the bill is in platform.claude.com). */
-const costText = c => `${c.model}${c.effort ? ' (effort ' + c.effort + ')' : ''}: ${c.seconds} s, ${c.usage.input_tokens} input + ${c.usage.output_tokens} output tokens` +
+// 10.31: the estimate includes fast mode's price (twice the standard price) when the answer came in fast mode
+const costText = c => `${c.model}${c.effort ? ' (effort ' + c.effort + ')' : ''}${c.fast ? ', fast mode' : ''}: ${c.seconds} s, ${c.usage.input_tokens} input + ${c.usage.output_tokens} output tokens` +
   (c.usd != null ? `, about US$ ${Number(c.usd).toFixed(c.usd < 0.1 ? 4 : 2)}` : '');
 const PROVIDERS = {
   napkin: { key: 'napkin', name: 'Napkin AI', short: 'Napkin', branded: true, polls: 60, free: 'no credits',
@@ -58,7 +59,7 @@ const PROVIDERS = {
     paid: 'is billed to your Anthropic account by tokens (one request, whether 1 visual or 4 variations)',
     info: st => st.enabled
       ? `Sends the text from step 1 to Claude (${st.model}, effort ${st.effort}) through the Anthropic API, billed to your Anthropic account` +
-        (st.prices ? ` (about US$ ${st.prices[0]} per million input and ${st.prices[1]} per million output tokens)` : '') +
+        (st.prices ? ` (about US$ ${st.prices[0] * (st.fast ? 2 : 1)} per million input and ${st.prices[1] * (st.fast ? 2 : 1)} per million output tokens${st.fast ? ', fast mode' : ''})` : '') +
         '. One request: Claude analyses the content (what each point is, how they relate, which objects depict them) and designs the visuals; they are drawn here as editable shapes, each checked before it is offered. No automatic retries. Your key stays on this PC (never in this panel).'
       : st.configured && !st.sdk ? 'The anthropic Python package is missing on this PC: run "py -m pip install anthropic", then restart the panel host.'
       : st.configured ? 'Claude is switched off. Run configure-claude.ps1 -Enable to switch it on.'
@@ -452,7 +453,7 @@ function makePanel(P) {
     items.push(...more.items);
     items.skipped = more.skipped;
     items.warnings = (s.warnings || []).filter(w => !/invalid_style_id/.test(w));
-    items.cost = s.usage ? { usage: s.usage, seconds: s.seconds, model: s.model, effort: s.effort, usd: s.cost_usd } : null;   // Claude: tokens, time, estimate
+    items.cost = s.usage ? { usage: s.usage, seconds: s.seconds, model: s.model, effort: s.effort, usd: s.cost_usd, fast: !!s.fast } : null;   // Claude: tokens, time, estimate
     return items;
   }
   /* Claude's content plan: one file (JSON). Completed with any source point it left out, then drawn in up to 4 layouts. */
@@ -478,7 +479,7 @@ function makePanel(P) {
     V.items.forEach(it => { if (done.length) it.conv.added = done; if (all.status === 'unusable' && /figure/.test(all.notes.join(' '))) { it.check = all; } });
     const items = V.items;
     items.skipped = V.skipped; items.plan = plan; items.warnings = (s.warnings || []).slice();
-    items.cost = s.usage ? { usage: s.usage, seconds: s.seconds, model: s.model, effort: s.effort, usd: s.cost_usd } : null;
+    items.cost = s.usage ? { usage: s.usage, seconds: s.seconds, model: s.model, effort: s.effort, usd: s.cost_usd, fast: !!s.fast } : null;
     if (!items.length) throw new Error('none of the layouts fits this content at 22 pt: ' + V.skipped.slice(0, 3).map(x => `${x.name || x.key} (${x.why})`).join('; '));
     return items;
   }

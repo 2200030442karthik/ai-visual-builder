@@ -221,14 +221,23 @@
     const p3 = await find3d(desc, 6);
     if (p3.length) picks.insertAdjacentHTML('beforeend', '<div class="iconSrc">3D pictures <span class="badge src builtin">3dicons · Fluent 3D</span></div>' + p3.map(pick3d).join(''));
     wire();
-    note(`Asking Claude for a ${SK.style === '3d' ? '3D' : SK.style === 'color' ? 'multicolour' : 'flat'} “${desc}” icon…`);
-    try {
-      const res = await api('/api/claude/icon', { description: desc, style: SK.style }, 90000);
-      if (!res || !res.ok || !res.icon) { note(found.length ? `${lib.length} matching library icons are shown above: select the icon to replace on the slide, then click one.` + (res && res.reason ? ` (A new drawing by Claude is not available: ${res.reason}.)` : '') : ((res && res.error) || 'Claude could not design it.'), !found.length); return; }
-      const key = registerCustomIcon(res.icon); saveCustomIcon(key, res.icon);
-      picks.insertAdjacentHTML('beforeend', `<div class="iconSrc">${res.source === 'claude' ? 'Designed by Claude' : 'Ready-made'} <span class="badge src ${res.source === 'claude' ? 'claude' : 'builtin'}">${res.source === 'claude' ? 'Claude' : 'Ready-made'}</span></div>` + pick(key, res.icon.label || desc));
-      wire();
-      note(`${res.source === 'claude' ? 'Claude designed it' : 'A ready-made drawing'}: select the icon to replace on the slide, then click the new one.`);
-    } catch (e) { note('Claude: ' + errText(e) + (found.length ? ' Pick a library icon above.' : ''), !found.length); }
+    // 10.31: Claude draws a new icon only when asked (a paid request); the library's and the 3D matches cost nothing
+    const any = found.length || p3.length;
+    picks.insertAdjacentHTML('beforeend', '<div class="iconSrc skClaudeRow"><button type="button" class="skClaudeDraw btnAiIcon" title="A paid Claude request (about US$ 0.01-0.03)">✏️ Draw a new one with Claude</button></div>');
+    note(any ? 'Select the icon to replace on the slide, then click one of these. None fits? Click “Draw a new one with Claude”.'
+      : 'No library icon matches; try another word, or click “Draw a new one with Claude”.', !any);
+    const draw = picks.querySelector('.skClaudeDraw');
+    draw.onclick = async () => {
+      draw.disabled = true;
+      note(`Asking Claude for a ${SK.style === '3d' ? '3D' : SK.style === 'color' ? 'multicolour' : 'flat'} “${desc}” icon…`);
+      try {
+        const res = await api('/api/claude/icon', { description: desc, style: SK.style }, 90000);
+        if (!res || !res.ok || !res.icon) { draw.disabled = false; note((res && res.reason ? `A new drawing by Claude is not available: ${res.reason}.` : (res && res.error) || 'Claude could not design it.') + (any ? ' Pick one of the icons above.' : ''), true); return; }
+        const key = registerCustomIcon(res.icon); saveCustomIcon(key, res.icon);
+        draw.closest('.skClaudeRow').outerHTML = `<div class="iconSrc">${res.source === 'claude' ? 'Designed by Claude' : 'Ready-made'} <span class="badge src ${res.source === 'claude' ? 'claude' : 'builtin'}">${res.source === 'claude' ? 'Claude' : 'Ready-made'}</span></div>` + pick(key, res.icon.label || desc);
+        wire();
+        note(`${res.source === 'claude' ? 'Claude designed it' : 'A ready-made drawing'}: select the icon to replace on the slide, then click the new one.`);
+      } catch (e) { draw.disabled = false; note('Claude: ' + errText(e) + (any ? ' Pick one of the icons above.' : ''), true); }
+    };
   });
 })();

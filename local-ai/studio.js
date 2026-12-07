@@ -671,12 +671,22 @@ function renderEdit() {
           `<button type="button" class="iconPick" data-key="${esc(x.key)}" title="${esc(x.name)}">${iconThumb(x.key)}<span>${esc(x.name)}</span></button>`).join('') : '';
         lib.querySelectorAll('.iconPick').forEach(b => b.addEventListener('click', () => { useIcon(k, b.dataset.key); say(`Using the library icon “${b.title}”.`); }));
       }
-      // 2. Claude
-      btn.disabled = true;
-      say(`${found.length ? found.length + ' library icon' + (found.length > 1 ? 's' : '') + ' found. ' : ''}Asking Claude to design “${desc}”…`);
+      // 2. Claude - 10.31: only when asked (a paid request); the library's icons cost nothing
+      if (lib) {
+        lib.insertAdjacentHTML('beforeend', '<div class="iconSrc aiClaudeRow"><button type="button" class="aiClaudeDraw btnAiIcon" title="A paid Claude request (about US$ 0.01-0.03)">✏️ Draw a new one with Claude</button></div>');
+        say(found.length ? `${found.length} library icon${found.length > 1 ? 's' : ''} found: click one. None fits? Click “Draw a new one with Claude”.`
+          : 'No library icon matches; try another word, or click “Draw a new one with Claude”.', !found.length);
+        lib.querySelector('.aiClaudeDraw').addEventListener('click', e => drawWithClaude(e.currentTarget));
+        return;
+      }
+      return drawWithClaude(null);
+      async function drawWithClaude(drawBtn) {
+      btn.disabled = true; if (drawBtn) drawBtn.disabled = true;
+      say(`Asking Claude to design “${desc}”…`);
       try {
         const res = await api('/api/claude/icon', { description: desc, style: typeof AIVB_ICON_STYLE === 'function' ? AIVB_ICON_STYLE() : 'color' }, 90000);
-        if (!res || !res.ok || !res.icon) { say(((res && res.error) || 'Claude could not design this icon.') + (found.length ? ' Pick a library icon above.' : ''), !found.length); return; }
+        if (!res || !res.ok || !res.icon) { if (drawBtn) drawBtn.disabled = false; say(((res && res.error) || 'Claude could not design this icon.') + (found.length ? ' Pick a library icon above.' : ''), true); return; }
+        if (drawBtn) drawBtn.closest('.aiClaudeRow').remove();
         const iconKey = registerCustomIcon(res.icon);
         saveCustomIcon(iconKey, res.icon);
         const from = res.source === 'claude' ? '<span class="badge src claude">Claude</span>' : '<span class="badge src builtin">Ready-made</span>';
@@ -690,9 +700,11 @@ function renderEdit() {
           : `Claude was not available; a ready-made “${res.icon.label || iconKey}” drawing is applied instead.`);
         setStatus(`Icon of point ${+k + 1}: “${res.icon.label || iconKey}” (${res.source === 'claude' ? 'designed by Claude' : 'ready-made drawing'}).`);
       } catch (err) {
-        say('Claude: ' + errText(err) + (found.length ? ' Pick a library icon above.' : ''), !found.length);
+        if (drawBtn) drawBtn.disabled = false;
+        say('Claude: ' + errText(err) + (found.length ? ' Pick a library icon above.' : ''), true);
       } finally {
         btn.disabled = false;
+      }
       }
     });
   });
