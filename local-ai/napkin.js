@@ -28,7 +28,7 @@
      from its own items, at no extra cost, and they are marked as such. Before a request, a free check shows which
      layouts the content fits at 22 pt. Loaded after v10.html's scripts, gallery.js, understand.js, brand.js, svg2ppt.js,
      rebuild.js and plan.js. */
-const PANEL_VERSION = '10.20.0';      // must match server.py VERSION; a different host version is reported in the panel
+const PANEL_VERSION = '10.20.0';      // the panel's own version (the web panel; the PC's service has its own, server.py VERSION)
 const shortId = id => id ? `${id.slice(0, 4)}…${id.slice(-4)}` : '';
 /* Claude's time, tokens and estimated cost (from the prices in claude.json; the bill is in platform.claude.com). */
 // 10.31: the estimate includes fast mode's price (twice the standard price) when the answer came in fast mode
@@ -144,14 +144,13 @@ function makePanel(P) {
     if (!st) {
       $p('State').textContent = '(not available)';
       $p('Info').textContent = !state.svc
-        ? 'The panel host is not answering on this PC. Double-click "Start AI Visual Builder.bat" in the local-ai folder, then close and reopen this panel.'
-        : `The panel host running on this PC is version ${state.svc.server || 'unknown'}, older than this panel (${PANEL_VERSION}), so it does not offer ${P.name}. ` +
-          'Double-click "Restart AI Visual Builder.bat" in the local-ai folder, then close and reopen this panel.';
+        ? 'Connecting to the AI SL Smart Design service on this PC (retrying by itself). If this stays for more than a minute, restart the PC, or run Start › AI SL Smart Design › Check AI SL Smart Design.'
+        : `The AI SL Smart Design service on this PC (version ${state.svc.server || 'unknown'}) does not offer ${P.name}. Install the latest AI SL Smart Design setup from your manager.`;
       $p('Controls').hidden = true;
       return;
     }
     $p('State').textContent = !st.enabled ? '(off)' : st.used_today == null ? '(on)' : `(on · ${st.used_today}${st.max_per_day ? ' of ' + st.max_per_day : ''} request${st.used_today === 1 ? '' : 's'} today)`;
-    $p('Info').textContent = (state.svc.server !== PANEL_VERSION ? `Note: the panel host is version ${state.svc.server}, this panel ${PANEL_VERSION}; run "Restart AI Visual Builder.bat". ` : '') + P.info(st);
+    $p('Info').textContent = P.info(st);      // 12/2026: the panel comes from the web, so its version differs from the PC's service by design
     $p('Controls').hidden = !st.enabled;
     $p('Usage').innerHTML = st.used_today == null ? '' : esc(P.usage(st));
     napkinButtons();

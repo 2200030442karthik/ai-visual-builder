@@ -1876,7 +1876,7 @@
       try { state.token = await Office.auth.getAccessToken({ allowSignInPrompt: !!prompt, allowConsentPrompt: !!prompt, forMSGraphAccess: false }); return true; }
       catch (e) { state.token = null; state.signInError = e && (e.code ? `${e.code} ${e.message || ''}` : String(e)); return false; }
     }
-    const access = () => (state.svc && state.svc.access) || { configured: false, authorized: false, reason: 'The panel host is not answering.' };
+    const access = () => (state.svc && state.svc.access) || { configured: false, authorized: false, offline: true, reason: 'The panel host is not answering.' };
     /* The selected slide's layout and master, read from PowerPoint (not from its title or text), against the policy's template. */
     async function checkSlide() {
       const T = access().template || { layout_name: 'Content_Slide' }, norm = v => String(v || '').toLowerCase().replace(/[_\s]+/g, ' ').trim();
@@ -1917,7 +1917,10 @@
     const userOK = () => !!access().authorized;
     const gateOK = () => userOK() && !!(state.slide && state.slide.ok);
     function showGate() {
-      const a = access(), msg = !a.configured ? 'This add-in is not enabled for you yet: ' + (a.reason || 'access is not configured.')
+      // 12/2026: no answer yet from this PC's service (it starts with Windows, a few seconds after sign-in): say so plainly;
+      // refreshStatus keeps asking and this note clears by itself once the service answers
+      const a = access(), msg = a.offline ? 'Connecting to the AI SL Smart Design service on this PC… If this note stays for more than a minute, restart the PC, or run Start › AI SL Smart Design › Check AI SL Smart Design.'
+        : !a.configured ? 'This add-in is not enabled for you yet: ' + (a.reason || 'access is not configured.')
         : !a.authorized ? 'You are not authorized to generate visuals. ' + (a.reason || '') : state.slide && !state.slide.ok ? state.slide.reason : '';
       $('gateMsg').textContent = msg; $('gateMsg').hidden = !msg;
       $('signIn').hidden = !(a.configured && a.mode === 'entra' && !a.authorized && state.inOffice);
@@ -1943,9 +1946,21 @@
       TEMPLATE.reserveSme = !!(s && s.brand && s.brand.sme_space === true);     // 10.22: the administrator's choice
       showGate();
       dot('dotHost', s ? 'ok' : 'bad');
-      $('txtHost').textContent = s ? `Panel host ${s.server || ''}: connected (this PC only)` : 'Panel host: not answering. Double-click "Start AI Visual Builder.bat".';
+      $('txtHost').textContent = s ? `Panel host ${s.server || ''}: connected (this PC only)` : 'Panel host: not answering yet (retrying). If it stays, restart the PC or run Check AI SL Smart Design.';
       if (typeof renderNapkin === 'function') renderNapkin();
       updateButtons();
+      if (!s) retryHost();
+    }
+    /* 12/2026: the panel used to ask the service once, when it opened; a service that started a few seconds later left
+       "not answering" on screen. Now it asks again every 3 s for 2 minutes, then every 30 s, until it answers. */
+    let hostRetry = null, hostTries = 0;
+    function retryHost() {
+      if (hostRetry) return;
+      hostRetry = setTimeout(async () => {
+        hostRetry = null; hostTries++;
+        await refreshStatus();               // schedules the next try itself while there is still no answer
+        if (state.svc) { hostTries = 0; if (state.inOffice) { await checkSlide(); showGate(); updateButtons(); } }
+      }, hostTries < 40 ? 3000 : 30000);
     }
 
     /* ---------- understanding: AI result or the rule-based fallback, in one shape ---------- */
