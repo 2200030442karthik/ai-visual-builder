@@ -24,7 +24,7 @@
    Ranking: content accuracy, editability, design richness (measured: objects, a focal element, type hierarchy, colour)
    and readability; duplicates removed (same layout, same family, or the same composition - where its shapes are -
    with small changes); variety enforced (categories in turn); 10-20 shown, the best first. */
-const ORCH_MAX = 80, ORCH_MIN = 20, ORCH_TARGET = 72;   // 10.29: 70+ visuals per content (10.17: 24)
+const ORCH_MAX = 130, ORCH_MIN = 20, ORCH_TARGET = 100;   // 10.36: 100+ visuals per content (10.29: 70+, 10.17: 24)
 const ORCH = { engines: [], memo: new Map(), run: 0, last: null, log: [] };
 const PAID_STORE = 'aivb.paid.v1';
 function registerEngine(e) { ORCH.engines = ORCH.engines.filter(x => x.id !== e.id).concat([Object.assign({ kind: 'native', order: 50 }, e)]).sort((a, b) => a.order - b.order); }
@@ -102,6 +102,18 @@ const orchLooksSame = (a, b) => orchJac(a.sp, b.sp) >= 0.72 && orchJac(a.fp, b.f
 const orchRecentPenalty = c => { const i = (ORCH.recent || []).indexOf(c.family); return i < 0 ? 0 : [12, 9, 6, 4][i] || 0; };
 /* 10.27: the layout a design draws (its colour and one-colour versions are the same layout) */
 const orchLayoutKey = c => c.ref ? 'ref_' + c.ref : String(c.family || '').replace(/:\d+$/, '').replace(/_[mc]$/, '');
+/* 10.35 (owner: "the same designs for every text"): the order among built-in designs of about the same quality depends on
+   the text (a seed from the text: up to 14 points), and the layouts that led the last few galleries step back (5 points
+   for each of the last 4 galleries they led, at most 15) - so a new text leads with other layouts. Claude's and Napkin's
+   own designs are not moved. */
+const ORCH_SHOWN = 'aivb.shown.v1';
+const orchJitter = c => { if (c.own || !ORCH.seed) return 0; const h = parseInt(hashText((ORCH.runSeed || ORCH.seed) + '|' + orchLayoutKey(c)).slice(-4), 36) || 0; return h % 15; };
+const orchShownPenalty = c => { if (c.own) return 0; const k = orchLayoutKey(c); return Math.min(15, 5 * (ORCH.shownRecent || []).filter(g => g.includes(k)).length); };
+function orchShownLoad() { try { const v = JSON.parse(localStorage.getItem(ORCH_SHOWN) || '[]'); ORCH.shownRecent = Array.isArray(v) ? v.filter(Array.isArray).slice(0, 4) : []; } catch (e) { ORCH.shownRecent = []; } }
+function orchShownSave(list) {
+  try { const top = [...new Set(list.filter(c => !c.own).map(orchLayoutKey))].slice(0, 12);
+    const all = [top].concat((ORCH.shownRecent || [])).slice(0, 4); localStorage.setItem(ORCH_SHOWN, JSON.stringify(all)); } catch (e) { /* not kept */ }
+}
 function orchScore(c) {
   // 10.27: what this user inserted before (learn.py): often-used layouts rise, the last few inserted ones step back
   let s = c.base - orchRecentPenalty(c) + (typeof learnBoost === 'function' ? learnBoost(orchLayoutKey(c)) : 0);
@@ -133,18 +145,23 @@ function orchRank(all, max, shown, strict) {
   // (numbered cards, split panels, feature columns, vertical steps, chevrons, icon grid, structured list, staircase,
   // arrow band, statement spotlight, layered architecture) are left out; the richer built-in designs follow the
   // reference ones. Content the reference layouts cannot draw (sections, records) keeps every design.
-  if (live.filter(c => c.ref).length >= 4) live = live.filter(c => c.ref || !ORCH_BASIC.test(String(c.family || '').replace(/:\d+$/, '')));
+  if (live.filter(c => c.ref).length >= 4) live = live.filter(c => c.ref || c.pick || !ORCH_BASIC.test(String(c.family || '').replace(/:\d+$/, '')));
   const rich = live.filter(c => !orchPlain(c));
   (rich.length ? rich : live).map(c => Object.assign(c, { score: orchScore(c) })).sort((a, b) => b.score - a.score).forEach(c => {
     // an AI service's own drawings are each their own design; its plan drawn here competes by family like the rest
     // 10.27: one design per layout (a layout in its colour and in one colour, or in other colours, is a repeat)
-    const sig = orchSig(c.prims), fk = c.own ? c.id : c.category + '|' + orchLayoutKey(c), fp = c.footprint || (c.footprint = orchFootprint(c.prims));
-    const look = { fp, sp: c.shapeprint || (c.shapeprint = orchShapePrint(c.prims)), lib: c.lib, ref: c.ref };
+    // 10.36: an SL Design template is its own design (its preview is one picture and its texts: never a look-alike by those)
+    const sig = c.tpl ? 'tpl:' + c.tpl : orchSig(c.prims), fk = c.own ? c.id : c.category + '|' + orchLayoutKey(c), fp = c.footprint || (c.footprint = orchFootprint(c.prims));
+    const look = { fp, sp: c.shapeprint || (c.shapeprint = orchShapePrint(c.prims)), lib: c.lib, ref: c.ref, tpl: c.tpl };
     // 10.26: the library's variants of one layout are each their own design (other holders, cards, marks, tones);
     // two different layouts that look the same are still look-alikes
-    if (seen.has(sig) || fam.has(fk) || (shown && shown.has(fk)) || prints.some(q => !(q.lib && q.lib === c.lib) && !(q.ref && c.ref) && (orchSame(q.fp, fp) || orchLooksSame(q, look)))) return;
+    if (seen.has(sig) || fam.has(fk) || (shown && shown.has(fk)) || prints.some(q => !(q.lib && q.lib === c.lib) && !(q.ref && c.ref) && !(q.tpl || c.tpl) && (orchSame(q.fp, fp) || orchLooksSame(q, look)))) return;
     seen.add(sig); fam.add(fk); prints.push(look); pool.push(c);
   });
+  // 10.35: the same designs as before (look-alikes removed in the quality order), shown in an order that depends on the
+  // text and steps back from the last galleries (orchJitter, orchShownPenalty)
+  const order = c => c.score + orchJitter(c) - orchShownPenalty(c);
+  pool.sort((a, b) => order(b) - order(a));
   // 10.16: never padded with weak designs - when six or more designs with objects and hierarchy exist, the plain
   // ones (text in boxes, richness under 3) are left out instead of filling the gallery to its maximum
   // and designs that leave out a fact of the text (a statement's subject, verbs or object, a section's name) or draw
@@ -172,10 +189,23 @@ const paidMark = (hash, engine) => { try { const m = paidSeen(); m[hash] = { eng
 async function orchGenerate(text, o, onStage) {
   o = o || {}; onStage = onStage || (() => {});
   const run = ++ORCH.run, hash = hashText(text), ctx = { text, hash, more: !!o.more, R: Object.assign({}, TEMPLATE.contentArea) };
+  ORCH.seed = hash;
+  // 10.35: every Generate of the same text draws a new order and new remixes (owner: "same designs on every run")
+  if (!o.more) { let n = 0; try { n = (+localStorage.getItem('aivb.runs') || 0) + 1; localStorage.setItem('aivb.runs', String(n)); } catch (e) { n = Date.now(); } ORCH.runSeed = hash + '#' + n; }
+  if (!o.more) orchShownLoad();      // 10.35: the galleries before this text (not this one's own "More visuals")
   if (typeof brandSource === 'function') brandSource(text);     // 10.19: names the text capitalises keep their capitals (sentence case)
   const memo = ORCH.memo.get(hash) || { cands: [], free: {}, paidTried: false, paidFrom: '' };
   ORCH.memo.set(hash, memo);
-  if (!o.more && memo.list && memo.list.length) { orchNote('reused the visuals made for this text', { n: memo.list.length }); return { list: memo.list, note: '', paid: { used: false, from: memo.paidFrom }, reused: true }; }
+  if (!o.more && memo.list && memo.list.length) {
+    // 10.35 (owner: "the same designs on every run"): the designs already made for this text (the AI services' too - no new
+    // request) are ranked again with this run's seed and get new remixes, so every Generate shows a new gallery
+    let list = orchRank(memo.cands.slice(), ORCH_MAX);
+    if (list.length < ORCH_TARGET) list = list.concat(orchVariants(list, ORCH_TARGET - list.length, ctx.R));
+    memo.list = list;
+    orchShownSave(list);
+    orchNote('the visuals made for this text, in a new order with new remixes', { n: list.length });
+    return { list, note: '', paid: { used: false, from: memo.paidFrom }, reused: true };
+  }
   ctx.memo = memo;
   onStage('Reading your content…');
   if (typeof iconLibReady === 'function') await iconLibReady(4000);      // 10.27: the icons of the points
@@ -260,44 +290,78 @@ async function orchGenerate(text, o, onStage) {
   // ... then the leading designs in other colour schemes and spacing, after every distinct layout and said in their name
   if (list.length < ORCH_TARGET) list = list.concat(orchVariants(list, ORCH_TARGET - list.length, ctx.R));
   memo.list = list;
+  if (!o.more) orchShownSave(list);
   if (typeof learnSend === 'function') learnSend({ kind: 'shown', layouts: [...new Set(list.map(orchLayoutKey))] });
   ORCH.last = { text, list, policy, log: ORCH.log.slice(-20) };
   return { list, note: list.length ? note : '', paid: { used: paidUsed, from: memo.paidFrom } };
 }
-/* 10.29: colour and spacing versions of designs already in the list (their plan and layout redrawn with another colour
-   scheme, and with more white space), each once and never identical to a design shown; after every distinct layout. */
-const ORCH_VARIANT_STYLES = [{ accent: 3 }, { accent: 6 }, { accent: 1, spacing: 'open' }, { accent: 8 }, { accent: 4, spacing: 'open' }, { accent: 2 }, { accent: 5 }, { accent: 7, spacing: 'open' }, { accent: 9 }, { accent: 0, spacing: 'open' }];
+/* 10.35 (owner: "every design the same except the colour"): no colour-only copies. A variant is a design already in the
+   list redrawn in another shape language (plan.js planRemix: hexagon / square / ring holders, pill cards), with another
+   colour scheme, measured by every check; it is offered only when its shapes really changed (every design its first two
+   before any gets a third; up to four, only to reach 70+), and
+   which remixes a design gets changes with every Generate (ORCH.runSeed). Fewer designs rather than copies. */
+const ORCH_VARIANTS_PER_DESIGN = 16;     // 10.36: every look where it applies (orchVariants), in rounds (one per design first), only to reach 70+ (owner: 70+ designs, none a colour copy)
 // a design's look: its shapes and their colours (orchSig alone treats two colour schemes as the same design)
-const orchLook = prims => orchSig(prims) + '|' + prims.map(p => (p.fill || '') + (p.line || '') + (p.color || '')).join(',');
+const orchLook = prims => orchSig(prims) + '|' + prims.map(p => (p.g || '') + (p.fill || '') + (p.line || '') + (p.color || '')).join(',');
+function orchRemixOrder(c) {
+  // this design's remixes in an order of their own, new for every Generate
+  const h = String(hashText((ORCH.runSeed || ORCH.seed || '') + '|' + (c.id || c.title)));
+  let n = 0; for (const ch of h) n = (n * 31 + ch.charCodeAt(0)) >>> 0;
+  const L = PLAN_REMIXES.slice();
+  for (let i = L.length - 1; i > 0; i--) { n = (n * 1103515245 + 12345) >>> 0; const j = n % (i + 1); [L[i], L[j]] = [L[j], L[i]]; }
+  return L;
+}
+/* 10.36: the looks a design may take besides its own - a shape treatment (PLAN_REMIXES), 2.5D icons, more white space,
+   or 2.5D icons with a shape treatment. Never a colour alone: each must change the drawing itself. */
+// a look is its parts joined by "|": iso (2.5D icons), open (more white space) and a shape treatment
+const orchLookStyle = m => String(m).split('|').reduce((st, x) => Object.assign(st, x === 'iso' ? { icons: 'iso' } : x === 'open' ? { spacing: 'open' } : { remix: x }), {});
+const orchLookName = m => String(m).split('|').map(x => x === 'iso' ? '2.5D icons' : x === 'open' ? 'more white space' : planRemixName(x)).join(', ');
+// the drawing changed as asked: the treatment's shapes, the 2.5D icons, or (white space) another layout of the same parts
+const orchLookTook = (m, prims, base) => { const st = orchLookStyle(m);
+  return (!st.remix || prims.some(p => p.remix)) && (!st.icons || prims.some(p => p.g === 'cube' && p.grp)) && (st.spacing !== 'open' || orchSig(prims) !== orchSig(base)); };
+const orchLookCan = (m, prims) => { const st = orchLookStyle(m);
+  return (!st.remix || planRemix(prims, st.remix).some(p => p.remix)) && (!st.icons || prims.some(p => p.cmp && p.cmp !== 'none')); };
 function orchVariants(list, need, R) {
-  const out = [], sigs = new Set(list.map(c => orchLook(c.prims)));
-  for (const st of ORCH_VARIANT_STYLES) for (const c of list) {
+  const out = [], sigs = new Set(list.map(c => orchLook(c.prims))), per = new Map();
+  const styleFor = (c, m, k) => Object.assign({ accent: ((c.src && c.src.plan && c.src.plan.style && c.src.plan.style.accent) | 0) + 3 + 2 * k }, orchLookStyle(m));
+  // a design's looks: its shape treatments first (in this run's order), then 2.5D icons and white space, then the combinations
+  const looks = c => { const rm = orchRemixOrder(c); return rm.concat(['iso', 'open', 'iso|open'], rm.map(m => 'open|' + m), rm.map(m => 'iso|' + m)); };
+  for (let k = 0; k < ORCH_VARIANTS_PER_DESIGN; k++) for (const c of list) {
     if (out.length >= need) return out;
-    if (c.split && !c.own) {
-      const parts = c.split.parts.map(q => { try { const r = planRender(Object.assign({}, q.plan, { style: Object.assign({}, q.plan.style, { accent: st.accent, spacing: st.spacing || 'fill' }) }), q.key, R); return r && r.ok ? { r, plan: q.plan } : null; } catch (e) { return null; } });
-      if (parts.some(q => !q)) continue;
-      const sig = orchLook(parts[0].r.prims);
+    if (c.own || c.variant) continue;
+    const tried = per.get(c) || [];
+    for (const m of looks(c)) {
+      if (tried.includes(m)) continue;
+      tried.push(m); per.set(c, tried);
+      // a quick look first: a look that would change nothing in this design is not drawn at all
+      if (!orchLookCan(m, c.prims || [])) continue;
+      const st = styleFor(c, m, k);
+      if (c.split) {
+        const parts = c.split.parts.map(q => { try { const r = planRender(Object.assign({}, q.plan, { style: Object.assign({}, q.plan.style, st) }), q.key, R); return r && r.ok ? { r, plan: Object.assign({}, q.plan, { style: Object.assign({}, q.plan.style, st) }) } : null; } catch (e) { return null; } });
+        if (parts.some(q => !q) || !orchLookTook(m, parts[0].r.prims, c.prims)) continue;
+        const sig = orchLook(parts[0].r.prims);
+        if (sigs.has(sig)) continue;
+        sigs.add(sig);
+        const sp = c.split;
+        out.push(Object.assign({}, c, { id: c.id + ':r' + m, title: String(c.title).split(' · ').slice(0, 2).join(' · ') + ' · ' + orchLookName(m), prims: parts[0].r.prims, nextPrims: parts.slice(1).map(q => q.r.prims),
+          variant: true, score: (c.score || 0) - 30, footprint: null, shapeprint: null, split: null,
+          insert: async () => { ST.designs = [{ r: parts[0].r, parts, plan: parts[0].plan, full: sp.full, density: 'full', from: sp.from }]; ST.sel = 0; const L0 = state.lastInsert; await insertDesign(); return !!state.lastInsert && state.lastInsert !== L0; } }));
+        break;
+      }
+      const s = c.src;
+      if (!s || !s.plan || !s.key) break;
+      const Ps = Object.assign({}, s.plan, { style: Object.assign({}, s.plan.style, st) });
+      let r;
+      try { r = planRender(Ps, s.key, R); } catch (e) { continue; }
+      if (!r || !r.ok || !orchLookTook(m, r.prims, c.prims)) continue;
+      const sig = orchLook(r.prims);
       if (sigs.has(sig)) continue;
       sigs.add(sig);
-      const say = planStyleName(parts[0].r.style) || (st.spacing === 'open' ? 'more white space' : 'other colours'), sp = c.split;
-      out.push(Object.assign({}, c, { id: c.id + ':v' + st.accent + (st.spacing || ''), title: String(c.title).split(' · ').slice(0, 2).join(' · ') + ' · ' + say, prims: parts[0].r.prims, nextPrims: parts.slice(1).map(q => q.r.prims),
-        variant: true, score: (c.score || 0) - 30, footprint: null, shapeprint: null, split: null,
-        insert: async () => { ST.designs = [{ r: parts[0].r, parts, plan: parts[0].plan, full: sp.full, density: 'full', from: sp.from }]; ST.sel = 0; const L0 = state.lastInsert; await insertDesign(); return !!state.lastInsert && state.lastInsert !== L0; } }));
-      continue;
+      out.push(Object.assign({}, c, { id: c.id + ':r' + m, title: String(c.title).split(' · ')[0] + ' · ' + orchLookName(m), prims: r.prims, variant: true,
+        score: (c.score || 0) - 30, footprint: null, shapeprint: null, src: Object.assign({}, s, { plan: Ps }),
+        insert: async () => { ST.designs = [{ r, plan: Ps, full: s.full, density: s.density, from: s.from }]; ST.sel = 0; const L0 = state.lastInsert; await insertDesign(); return !!state.lastInsert && state.lastInsert !== L0; } }));
+      break;
     }
-    const s = c.src;
-    if (!s || !s.plan || !s.key || c.own) continue;
-    const Ps = Object.assign({}, s.plan, { style: Object.assign({}, s.plan.style, { accent: st.accent, spacing: st.spacing || 'fill' }) });
-    let r;
-    try { r = planRender(Ps, s.key, R); } catch (e) { continue; }
-    if (!r || !r.ok) continue;
-    const sig = orchLook(r.prims);
-    if (sigs.has(sig)) continue;
-    sigs.add(sig);
-    const say = planStyleName(r.style) || (st.spacing === 'open' ? 'more white space' : 'other colours');
-    out.push(Object.assign({}, c, { id: c.id + ':v' + st.accent + (st.spacing || ''), title: String(c.title).split(' · ')[0] + ' · ' + say, prims: r.prims, variant: true,
-      score: (c.score || 0) - 30, footprint: null, shapeprint: null, src: Object.assign({}, s, { plan: Ps }),
-      insert: async () => { ST.designs = [{ r, plan: Ps, full: s.full, density: s.density, from: s.from }]; ST.sel = 0; const L0 = state.lastInsert; await insertDesign(); return !!state.lastInsert && state.lastInsert !== L0; } }));
   }
   return out;
 }
@@ -627,13 +691,17 @@ function orchFrom(key, R) {
   const A = PANELS[key].auto, out = [];
   // Claude: its plan in every composition that suits it (the hybrid flow), drawn here as native shapes
   const plan = key === 'claude' && (R.items.plan || (R.items.find(i => i.plan) || {}).plan);
-  if (plan) out.push(...orchRefDesigns(key, plan), ...orchConceptDesigns(key, plan), ...orchPlanDesigns(key, plan));
+  if (plan) { const picked = orchPickDesigns(key, plan); out.push(...picked, ...orchRefDesigns(key, plan), ...orchConceptDesigns(key, plan), ...orchPlanDesigns(key, plan, new Set(picked.map(c => c.layout)))); }
   R.items.forEach((it, i) => {
     if (plan && it.fmt === 'plan') return;               // its layouts are among the plan's designs above
     const fe = A.feOK(it), ed = A.usable(it);
     if (!fe && !ed) return;
     const mode = fe ? 'origedit' : 'edit', prims = fe ? it.fe.parts[0] : it.conv.prims, rep = fe ? it.fe.report : it.conv.report || {};
     const complete = fe ? !it.fe.check.missing.length : it.check.status !== 'partial';
+    // 10.36 (owner: "remove all the dummy infographics"): an AI service's design only when it shows every
+    // word of the text (an illustration kept as a picture is still a real design: marked partly editable; the drawing
+    // check's softer warnings lower its rank below)
+    if (!complete) { orchNote(`${key} design ${it.n} not offered: words of the text missing`); return; }
     out.push({ id: `${key}:${it.rid || ''}:${it.n}:${mode}`, engine: key, own: true, title: fe ? 'AI-designed infographic' : 'AI-designed layout' + (it.conv.arrangement ? ': ' + it.conv.arrangement : ''),
       family: (it.conv && it.conv.arrangement) || 'design', category: orchCategory((it.conv && it.conv.arrangement) || it.layout || ''),
       prims, edit: rep.pictures ? 'partial' : 'full', complete, slides: fe ? it.fe.parts.length : 1, rich: true,
@@ -647,15 +715,50 @@ function orchFrom(key, R) {
 function orchConceptDesigns(key, plan) {
   const R = Object.assign({}, TEMPLATE.contentArea), out = [];
   (plan.concepts || []).forEach((c, i) => {
+    // 10.36 (owner: "Claude is generating very worst infographics"): Claude's own drawings only when the design agent
+    // checked them and found nothing wrong; the rest are not offered (its picks and its reading in the layouts are)
+    if (!c.agent || c.problems !== 0) { orchNote(`${key} concept "${c.name}" not offered: ${c.agent ? c.problems + ' problems found by the agent' : 'not checked by the design agent'}`); return; }
     const r = planRender(plan, 'ai:' + i, R);
     if (!r.ok) { orchNote(`${key} concept "${c.name}" not offered: ${r.why}`); return; }
     const cat = orchCategory(c.name + ' ' + c.idea);
     out.push({ id: `${key}:c:${i}:${hashText(JSON.stringify(c.elements)).slice(0, 10)}`, engine: key, own: true, title: c.name, family: 'ai-concept-' + i,
-      category: cat === 'Infographic' ? 'AI concept' : cat, prims: r.prims, edit: 'full', complete: true, slides: 1, rich: true, base: 118, concept: true,   // Claude's own compositions rank high with the Claude badge
-      why: 'designed by AI' + (c.idea ? ': ' + c.idea : '') + ' - drawn as editable shapes',
+      // 10.35: the design agent's compositions lead the gallery (each its own category, so several can lead)
+      category: c.agent ? 'AI design ' + (i + 1) : cat === 'Infographic' ? 'AI concept' : cat, prims: r.prims, edit: 'full', complete: true, slides: 1, rich: true, base: c.agent ? 130 - i : 118, concept: true,   // Claude's own compositions rank high with the Claude badge
+      why: (c.agent ? 'designed by the Claude infographic agent' : 'designed by AI') + (c.idea ? ': ' + c.idea : '') + ' - drawn as editable shapes',
       fit: orchFits(orchPlanBuild(plan, 'ai:' + i, r.style, 'full')),
       insert: async () => { ST.designs = [{ r, plan, full: plan, density: 'full', from: 'AI design' }]; ST.sel = 0; const L0 = state.lastInsert; await insertDesign(); return !!state.lastInsert && state.lastInsert !== L0; } });
   });
+  return out;
+}
+/* 10.36 art director: the layouts Claude chose for this text (plan.picks), drawn with its reading of the text, its shape
+   treatment (remix) and lead colour - ranked first, each its own category so the gallery opens with Claude's choices.
+   A pick the layout cannot draw well (the panel's checks) is not offered. */
+function orchPickDesigns(key, plan) {
+  if (!(plan.picks || []).length) return [];
+  const R = Object.assign({}, TEMPLATE.contentArea), d = planAtDensity(plan, R, 'auto'), out = [];
+  plan.picks.forEach((pk, i) => {
+    const P = Object.assign({}, d.plan, { style: Object.assign({}, d.plan.style, { accent: pk.accent, remix: pk.remix || undefined }) });
+    let r = planRender(P, pk.layout, R);
+    if (!r.ok) { orchNote(`${key} pick "${pk.layout}" not offered: ${r.why}`); return; }
+    // the treatment Claude chose does not apply to this layout (e.g. no round icon holders): the first one that does, from
+    // a different start for each pick, so the picks still differ in shape and not only in colour
+    if (pk.remix && !(r.prims || []).some(p => p.remix)) {
+      const plain = planRender(Object.assign({}, P, { style: Object.assign({}, P.style, { remix: undefined }) }), pk.layout, R), n = PLAN_REMIXES.length;
+      const base = plain.ok ? plain : r; r = base;
+      for (let j = 0; j < n; j++) {
+        const m = PLAN_REMIXES[(i + j) % n];
+        if (!planRemix(base.prims || [], m).some(p => p.remix)) continue;
+        const t = planRender(Object.assign({}, P, { style: Object.assign({}, P.style, { remix: m }) }), pk.layout, R);
+        if (t.ok && (t.prims || []).some(p => p.remix)) { r = t; break; }
+      }
+    }
+    out.push({ id: `${key}:pick:${planDesignKey(r)}`, engine: key, pick: true, layout: pk.layout, title: r.name, family: r.family, category: 'Claude pick ' + (i + 1),
+      prims: r.prims, edit: 'full', complete: d.density === 'full', slides: 1, rich: true, base: 128 - i - (d.density === 'names' ? 6 : 0),
+      why: 'chosen by Claude for this text' + (pk.why ? ': ' + pk.why : '') + ' - drawn as editable shapes',
+      fit: orchFits(orchPlanBuild(plan, r.key, r.style, d.density)), src: { plan: P, full: plan, density: d.density, from: 'AI design', key: r.key },
+      insert: async () => { ST.designs = [{ r, plan: P, full: plan, density: d.density, from: 'AI design' }]; ST.sel = 0; const L0 = state.lastInsert; await insertDesign(); return !!state.lastInsert && state.lastInsert !== L0; } });
+  });
+  orchNote(`${key} picks: ${out.length} of ${plan.picks.length} drawn`);
   return out;
 }
 /* 10.28.2 (owner's review: the built-in pack's designs looked better than Claude's): Claude's reading of the text (its
@@ -681,9 +784,10 @@ function orchRefDesigns(key, plan) {
   return out;
 }
 /* An AI plan's compositions (up to 12, the richest first), each insertable like a design of the packs. */
-function orchPlanDesigns(key, plan) {
+function orchPlanDesigns(key, plan, picked) {
   const R = Object.assign({}, TEMPLATE.contentArea), d = planAtDensity(plan, R, 'auto'), seen = new Set();
-  return planMoreDesigns(d.plan, R, seen, 12).map(r => ({ id: `${key}:p:${planDesignKey(r)}`, engine: key, title: r.name, family: r.family, category: orchCategory(r.family + ' ' + r.key),
+  // 10.36: a layout Claude picked is drawn once (its pick, above)
+  return planMoreDesigns(d.plan, R, seen, 12).filter(r => !(picked && picked.has(r.key))).map(r => ({ id: `${key}:p:${planDesignKey(r)}`, engine: key, title: r.name, family: r.family, category: orchCategory(r.family + ' ' + r.key),
     // 10.16: above the built-in suggestions (base 70): where the AI's plan and the built-in analysis give the same picture,
     // the look-alike check keeps the AI-designed one
     prims: r.prims, edit: 'full', complete: d.density === 'full', slides: 1, rich: true, base: 66 + orchPackBonus(r.key) + orchAppeal(r.key) + orchRelevance(r.key, d.plan) - (d.density === 'names' ? 6 : 0), why: 'designed with AI, drawn as editable shapes',

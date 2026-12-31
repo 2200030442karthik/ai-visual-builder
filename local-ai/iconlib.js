@@ -220,6 +220,7 @@ function learnSend(ev) {
 /* +points for a layout this user inserts often (at most +12), -points for one inserted in the last few visuals (variety) */
 function learnBoost(layout) {
   const L = LEARN.layouts[layout], used = L ? L.used : 0, shown = L ? (L.shown || 0) : 0, recent = LEARN.recent.indexOf(layout);
-  return Math.min(12, used * 3) - (shown >= 8 && !used ? 4 : 0) - (recent >= 0 && recent < 3 ? 8 - recent * 2 : 0);
+  // 10.35: at most +6 (was +12: four inserts kept a layout on top of every gallery, for every text)
+  return Math.min(6, used * 2) - (shown >= 8 && !used ? 4 : 0) - (recent >= 0 && recent < 3 ? 8 - recent * 2 : 0);
 }
 iconLibLoad();

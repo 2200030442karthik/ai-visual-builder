@@ -75,8 +75,12 @@ const planRoleOf = it => (PLAN_ROLE_RULES.find(([, re]) => re.test(it.label)) ||
 const PLAN_ROLES = ['source', 'stage', 'output', 'support_control', 'support_quality', 'support_foundation', 'component', 'concept'];
 function planSemantics(P) {
   const gRole = id => ((P.groups || []).find(g => g.id === id) || {}).role;
+  // 10.35: points the content itself puts in order, every one of them ("1. ... 5. Deploy and monitor"), are all steps:
+  // a word such as "monitor" or "security" in a step's name does not take it out of the flow
+  const fl = new Set(P.flow || []), allOrdered = P.relation === 'sequence' && P.items.length >= 2 && P.items.every(i => fl.has(i.id));
   P.items.forEach(it => {
     if (PLAN_ROLES.includes(it.role)) return;
+    if (allOrdered && !gRole(it.group)) { it.role = planRoleOf(it) === 'output' ? 'output' : 'stage'; return; }
     const r = planRoleOf(it), g = gRole(it.group);
     it.role = g === 'support' ? (/^support/.test(r) ? r : 'support_control') : g === 'output' ? 'output' : g === 'flow' ? (r === 'output' ? 'output' : 'stage') : r;
   });
@@ -510,20 +514,37 @@ function planConceptFamily(P, i) {
     build: (P0, R) => {
       const sx = R.w / 1079, sy = R.h / 435, out = [], num = v => (isFinite(+v) ? +v : 0);
       for (const e of c.elements) {
+        // 10.35: every element of a point (its holder, object, label, description) in that point's group
+        const at = out.length, gid = e.item && (P0.items || []).some(q => q.id === String(e.item)) ? 'cp_' + String(e.item) : '';
+        try { conceptEl(e); } finally { if (gid) for (let k = at; k < out.length; k++) if (!out[k].grp) out[k].grp = gid; }
+      }
+      return out;
+      function conceptEl(e) {
         const x = R.x + num(e.x) * sx, y = R.y + num(e.y) * sy, w = Math.max(1, num(e.w) * sx), h = Math.max(1, num(e.h) * sy), col = conceptCol(e.color);
         const size = Math.max(PLAN_DS, Math.min(48, Math.round(num(e.size) || PLAN_DS))), txt = planClean(e.text || ''), al = e.align === 'left' ? 'left' : 'center';
-        if (e.kind === 'line') { out.push(seg(x, y, R.x + num(e.x2) * sx, R.y + num(e.y2) * sy, col || '#7F7F7F', 2.5)); continue; }
+        // 10.35 (design agent): connectors with an arrowhead, and paths through several points (elbows, a road, a loop)
+        if (e.kind === 'line' || e.kind === 'path') {
+          const pts = e.kind === 'line' ? [[x, y], [R.x + num(e.x2) * sx, R.y + num(e.y2) * sy]]
+            : (Array.isArray(e.points) ? e.points : []).map(q => [R.x + num(q && q.x) * sx, R.y + num(q && q.y) * sy]);
+          if (pts.length < 2) return;
+          const lc = col && col !== '#FFFFFF' ? col : '#7F7F7F', n = pts.length;
+          if (n > 2) out.push(...polyline(pts.slice(0, e.arrow ? n - 1 : n), lc, 2.5));
+          if (e.arrow) out.push(...arrowSeg(pts[n - 2][0], pts[n - 2][1], pts[n - 1][0], pts[n - 1][1], lc, 2.5, 14));
+          else if (n === 2) out.push(seg(pts[0][0], pts[0][1], pts[1][0], pts[1][1], lc, 2.5));
+          return;
+        }
         if (e.kind === 'object') {
           // 10.28.2: the point's own colour icon (the library's match for that point), the topic's for the hero;
           // Claude's catalogue object only when no library icon is there
           const it = e.item && (P0.items || []).find(q => q.id === String(e.item)), libKey = k => (/^L:/.test(String(k || '')) ? k : '');
           const key = libKey(it && it.icon) || (!e.item ? libKey(P0.hero) : '') || (CMP[e.object] ? e.object : 'none'), D = Math.min(w, h);
-          out.push(...comp(key, x + (w - D) / 2, y + (h - D) / 2, D, col && col !== '#FFFFFF' ? col : accent(0))); continue;
+          out.push(...comp(key, x + (w - D) / 2, y + (h - D) / 2, D, col && col !== '#FFFFFF' ? col : accent(0))); return;
         }
-        if (e.kind === 'text') { if (txt) out.push(label(x, y, w, Math.max(h, linesAt(txt, w * 0.95, size) * size * 1.2 + 8), txt, { size, bold: !!e.bold, color: INK, align: al, valign: 'top' })); continue; }
-        out.push(box(GEO[e.shape] ? e.shape : 'roundRect', x, y, w, h, Object.assign({ fill: col || PANEL }, txt ? { text: txt, size, bold: !!e.bold, color: INK, align: al, valign: 'middle' } : {})));
+        if (e.kind === 'text') { if (txt) out.push(label(x, y, w, Math.max(h, linesAt(txt, w * 0.95, size) * size * 1.2 + 8), txt, { size, bold: !!e.bold, color: INK, align: al, valign: 'top' })); return; }
+        // 10.35: a turned shape (rot, degrees) - text stays on upright shapes only, so it reads
+        const rot = Math.round(num(e.rot)) % 360, turned = rot && !txt ? { rot } : {};
+        out.push(box(GEO[e.shape] ? e.shape : 'roundRect', x, y, w, h, Object.assign({ fill: col || PANEL }, turned, txt ? { text: txt, size, bold: !!e.bold, color: INK, align: al, valign: 'middle' } : {})));
       }
-      return out;
     } };
 }
 /* 10.18: a composition with a caption band - the topic (a statement's subject) and the heading (what it is or does)
@@ -579,6 +600,50 @@ function planCandidates(P) {
   // as levels, lanes or a flow they do not have
   return grouped && P.sections ? all.filter(k => k === 'custom' || PLAN_LAYOUTS[k].groups || ['capmap', 'tree', 'capability'].includes(k) || (k === 'versus' && rel === 'comparison')) : all;
 }
+/* 10.35 (owner: "every one of the 70+ different, not only the colour"): a remix redraws a layout in another shape
+   language, measured by every check like any design. Parts: 'hex' - round icon holders become hexagons; 'roundsq' -
+   rounded squares; 'ring' - a solid holder with a white icon becomes a white holder in a coloured ring, the icon in the
+   colour; 'pill' - flat cards become pills where everything on them stays clear of the round ends. Combined with '+'.
+   The shapes that changed carry `remix` (a variant that changes nothing is not offered). */
+const PLAN_REMIXES = ['hex', 'roundsq', 'ring', 'pill', 'hex+ring', 'roundsq+ring', 'pill+hex', 'pill+ring', 'pill+roundsq'];
+const PLAN_REMIX_NAMES = { hex: 'hexagon holders', roundsq: 'square holders', ring: 'ring icons', pill: 'pill cards' };
+const planRemixName = m => String(m || '').split('+').map(x => PLAN_REMIX_NAMES[x]).filter(Boolean).join(', ');
+function planRemix(prims, m) {
+  if (!m) return prims;
+  const parts = new Set(String(m).split('+')), W0 = '#FFFFFF';
+  const inside = (q, b, pad) => q.x >= b.x - pad && q.y >= b.y - pad && q.x + (q.w || 0) <= b.x + b.w + pad && q.y + (q.h || 0) <= b.y + b.h + pad;
+  const light = c => !c || (typeof luminance === 'function' && luminance(c) > 0.8);
+  const holder = p => p.t === 'shape' && p.g === 'ellipse' && !p.cmp && !p.text && p.fill && !light(p.fill) && p.w >= 24 && p.w <= 180 && Math.abs(p.w - p.h) <= 0.1 * p.w;
+  let out = prims.map(p => Object.assign({}, p));
+  if (parts.has('ring')) {
+    const add = [];
+    out.forEach((p, i) => {
+      if (!holder(p)) return;
+      const icon = out.filter(q => q !== p && (q.cmp || q.t === 'line') && inside(q, p, 1));
+      if (!icon.length || icon.some(q => q.t === 'image')) return;            // a colour picture icon keeps its holder
+      icon.forEach(q => { ['fill', 'line', 'color'].forEach(k => { if (q[k] && String(q[k]).toUpperCase() === W0) q[k] = p.fill; else if (q[k] && String(q[k]).toUpperCase() === String(p.fill).toUpperCase()) q[k] = W0; }); });
+      const k = p.w * 0.09;
+      add.push([i, Object.assign({}, p, { x: p.x + k, y: p.y + k, w: p.w - 2 * k, h: p.h - 2 * k, fill: W0, remix: true })]);
+      p.remix = true;
+    });
+    add.reverse().forEach(([i, q]) => out.splice(i + 1, 0, q));
+  }
+  if (parts.has('hex') || parts.has('roundsq')) {
+    out.forEach(p => {
+      if (p.t === 'shape' && p.g === 'ellipse' && !p.cmp && !p.text && p.w >= 24 && p.w <= 180 && Math.abs(p.w - p.h) <= 0.1 * p.w
+          && (holder(p) || p.remix)) { p.g = parts.has('hex') ? 'hexagon' : 'roundRect'; p.remix = true; }
+    });
+  }
+  if (parts.has('pill')) {
+    out.forEach(p => {
+      if (p.t !== 'shape' || p.g !== 'roundRect' || p.cmp || p.text || p.w < 120 || p.h < 36 || p.h > 120 || p.w < 1.8 * p.h) return;
+      const on = out.filter(q => q !== p && inside(q, p, 1) && (q.w || 0) * (q.h || 0) < p.w * p.h * 0.9);
+      const end = p.h * 0.32;
+      if (on.length && on.every(q => q.x >= p.x + end && q.x + (q.w || 0) <= p.x + p.w - end)) { p.g = 'pill'; p.remix = true; }
+    });
+  }
+  return out;
+}
 /* V10.12: a plan's style applies while it is drawn: P.style.accent = the approved colour the palette starts at (a colour
    variant), P.style.spacing 'open' = more white space around the layout; P.start = the first step number. */
 const PLAN_OPEN = { x: 0.045, y: 0.07 };
@@ -624,7 +689,7 @@ function planRender(P, key, R) {
       }
     }
     r = r || planRender0(P, key, A);
-    r.style = Object.assign({ accent: ACCENT_SHIFT, spacing: st.spacing === 'open' ? 'open' : 'fill' }, st.icons ? { icons: st.icons } : {});   // 10.21.1: the icon style goes with the design (insertion draws it again)
+    r.style = Object.assign({ accent: ACCENT_SHIFT, spacing: st.spacing === 'open' ? 'open' : 'fill' }, st.icons ? { icons: st.icons } : {}, st.remix ? { remix: st.remix } : {});   // 10.21.1: the icon style goes with the design (insertion draws it again)
     return r;
   } finally { ACCENT_SHIFT = 0; PLAN_NUM0 = 0; }
 }
@@ -642,7 +707,7 @@ function planRender0(P, key, R) {
     PLAN_WHY = ''; PLAN_ICONSTYLE = (P.style && P.style.icons) || '';
     try { prims = L.build(P, R, o); } catch (e) { why = 'could not be drawn (' + e.message + ')'; continue; } finally { PLAN_ICONSTYLE = ''; }
     if (!prims) { why = PLAN_WHY ? `${PLAN_WHY} at ${o.s} pt` : `too much text for this layout at ${o.s} pt`; continue; }
-    prims = roundCorners(brandPrims(prims));
+    prims = planRemix(roundCorners(brandPrims(prims)), P.style && P.style.remix);
     // 10.24: a text drawn over several lines (a converted design keeps its own line breaks) is the same words
     const sp = t => String(t).replace(/\s+/g, ' ').trim(), q = visualQuality(qualityItems(prims), R), texts = new Set(prims.filter(p => p.text).map(p => sp(p.text)));
     const lost = P.items.filter(it => !texts.has(sp(it.label)) || (it.detail && !texts.has(sp(it.detail))));
@@ -751,7 +816,13 @@ function planFromClaude(raw) {
   plan.short = planClean(raw && raw.short);
   // 10.16: Claude's own compositions ("concepts"): drawn as native shapes by planRender under the keys ai:0 .. ai:3
   plan.concepts = (Array.isArray(raw && raw.concepts) ? raw.concepts : []).filter(c => c && Array.isArray(c.elements) && c.elements.length >= 3).slice(0, 6)
-    .map(c => ({ name: planClean(c.name) || 'AI concept', idea: planClean(c.idea), elements: c.elements }));
+    .map(c => ({ name: planClean(c.name) || 'AI concept', idea: planClean(c.idea), metaphor: planClean(c.metaphor), agent: !!c.agent,
+      problems: Number.isFinite(+c.problems) && c.problems !== null && c.problems !== '' ? +c.problems : null, elements: c.elements }));
+  // 10.36 art director: the add-in's layouts Claude chose for this content, best first, each with a shape treatment
+  // (PLAN_REMIXES) and a lead colour - drawn first in the gallery (orchestrator.js orchPickDesigns)
+  const seenPick = new Set();
+  plan.picks = (Array.isArray(raw && raw.picks) ? raw.picks : []).filter(x => x && PLAN_LAYOUTS[x.layout] && !seenPick.has(x.layout) && seenPick.add(x.layout))
+    .slice(0, 10).map(x => ({ layout: String(x.layout), remix: PLAN_REMIXES.includes(x.remix) ? x.remix : '', accent: Math.max(0, Math.min(9, Math.round(+x.accent) || 0)), why: planClean(x.why) }));
   if (typeof sectionKind === 'function' && groups.length >= 2 && groups.some(g => sectionKind(g.name) !== 'other')) {
     plan.sections = true; groups.forEach(g => { g.kind = sectionKind(g.name); });
   }
@@ -847,8 +918,8 @@ function planZoneFamily(spec) {
      with an optional overview of all point names first. Every label and description stays on a slide (planCoverage). */
 const PLAN_STYLES = [{ accent: 0, spacing: 'fill' }, { accent: 3, spacing: 'fill' }, { accent: 0, spacing: 'open' }, { accent: 6, spacing: 'fill' }, { accent: 3, spacing: 'open' }, { accent: 6, spacing: 'open' }];
 const PLAN_COLOUR_NAMES = ['blue', 'orange', 'green', 'violet', 'coral', 'gold', 'steel blue', 'pink', 'brown', 'lilac'];
-const planDesignKey = r => `${r.family}|${r.style ? r.style.accent : 0}|${r.style ? r.style.spacing : 'fill'}${r.style && r.style.icons ? '|' + r.style.icons : ''}`;
-const planStyleName = st => [st && st.accent ? `colours from ${PLAN_COLOUR_NAMES[st.accent % 10]}` : '', st && st.spacing === 'open' ? 'more white space' : ''].filter(Boolean).join(', ');   // 2.5D icons: said in the design's own name
+const planDesignKey = r => `${r.family}|${r.style ? r.style.accent : 0}|${r.style ? r.style.spacing : 'fill'}${r.style && r.style.icons ? '|' + r.style.icons : ''}${r.style && r.style.remix ? '|' + r.style.remix : ''}`;
+const planStyleName = st => [st && st.remix ? planRemixName(st.remix) : '', st && st.accent ? `colours from ${PLAN_COLOUR_NAMES[st.accent % 10]}` : '', st && st.spacing === 'open' ? 'more white space' : ''].filter(Boolean).join(', ');   // 2.5D icons: said in the design's own name
 /* 10.21.1: the 2.5D-icon version of designs that show objects on discs (drawn by planIcon); null when it looks the same */
 function planIsoVariant(P, r, R) {
   if (!r || !r.prims || !r.prims.some(p => p.cmp && p.cmp !== 'none')) return null;

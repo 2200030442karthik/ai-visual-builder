@@ -35,6 +35,17 @@ const ANTV_LAYOUTS = [
   ['avletterscompact', 'compare-hierarchy-row-letter-card-compact-card', 'Letter cards, compact', 'groups', 3, 4, 'grouped'],
   ['avgrouprows', 'hierarchy-structure', 'Grouped rows', 'groups', 2, 4, 'grouped'],
   ['aviconline', 'list-row-horizontal-icon-line', 'Icon line', 'any', 3, 6, 'list'],
+  // 10.35: more of the library in the brand standard - each measured on sample texts through this converter (brand
+  // colours, Open Sans 22 pt, the points' exact words, the catalogue's objects as native shapes): no invented words, every
+  // group name shown, no overlaps, no picture parts except at most one curved connector behind the drawing. Plain grids,
+  // near-copies of each other, and designs whose labels crowd on the contact sheet are left out (tools/accuracy/out/antv2).
+  ['avpyramidbadges', 'list-pyramid-badge-card', 'Pyramid with badges', 'layers', 3, 6, 'layered'],
+  ['avwaterfallbadges', 'list-waterfall-badge-card', 'Waterfall with badges', 'sequence', 3, 6, 'sequence'],
+  ['avzigzagcards', 'list-zigzag-down-compact-card', 'Zigzag cards', 'list', 3, 6, 'list'],
+  ['avcircleicons', 'relation-circle-icon-badge', 'Circle of icons', 'list', 4, 8, 'list'],
+  ['avzigzagline', 'sequence-horizontal-zigzag-underline-text', 'Zigzag line', 'sequence', 3, 6, 'sequence'],
+  ['avseqpyramid', 'sequence-pyramid', 'Step pyramid', 'sequence', 3, 5, 'sequence'],
+  ['avsnakeline', 'sequence-snake-steps-underline-text', 'Snake steps', 'sequence', 3, 6, 'sequence'],
 ];
 const ANTV_NS = 'http://www.w3.org/2000/svg';
 function antvParse(v) {
